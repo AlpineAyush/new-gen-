@@ -1,0 +1,14 @@
+node_modules
+dist
+# local secrets and settings
+.env
+.env.local
+.env.*.local
+*.local.txt
+*.local.json
+# editor / OS / tool state
+.claude/settings.local.json
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
