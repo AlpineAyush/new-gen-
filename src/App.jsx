@@ -1,5 +1,6 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
+import QuickSearch from './components/QuickSearch.jsx';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import EmergencyDock from './components/EmergencyDock.jsx';
@@ -30,9 +31,26 @@ import { useLiveSync } from './lib/liveSync.js';
 // Staff area is a separate bundle, so patients never download it.
 const Admin = lazy(() => import('./admin/Admin.jsx'));
 
+const SITE_TITLE = 'Alpine Hospital — Dehradun';
+
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [pathname]);
+  // Each page gets its own tab title from its main heading ("Doctors · Alpine Hospital").
+  // Waits briefly for lazy pages and animated headings; the home page keeps the site title.
+  useEffect(() => {
+    if (pathname === '/' || pathname.startsWith('/admin') || pathname === '/login') { if (pathname === '/') document.title = SITE_TITLE; return; }
+    let tries = 0;
+    const id = setInterval(() => {
+      const h1 = document.querySelector('main h1');
+      const text = h1?.textContent.replace(/\s+/g, ' ').trim();
+      if (text || ++tries > 20) {
+        clearInterval(id);
+        document.title = text ? `${text.slice(0, 60)} · Alpine Hospital` : SITE_TITLE;
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [pathname]);
   return null;
 }
 
@@ -53,6 +71,7 @@ export default function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       <ScrollToTop />
       <Header />
+      <QuickSearch />
       <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />

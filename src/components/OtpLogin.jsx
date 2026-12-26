@@ -69,7 +69,7 @@ export default function OtpLogin({ mode = 'phone', onDone, link, compact }) {
               <select className="input" style={{ width: 96, border: 0 }} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} aria-label="Country code">
                 {CODES.map((c) => <option key={c}>{c}</option>)}
               </select>
-              <input className="input" inputMode="numeric" value={f.wa} onChange={(e) => setF({ ...f, wa: e.target.value.replace(/\D/g, '') })} />
+              <input className="input" inputMode="numeric" value={f.wa} onChange={(e) => setF({ ...f, wa: e.target.value.replace(/\D/g, '') })} aria-label="WhatsApp number" autoComplete="tel-national" />
             </div>
           </Field>
         </>

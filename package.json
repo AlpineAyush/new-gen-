@@ -8,15 +8,20 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "node --watch server/index.js",
-    "create-admin": "node server/create-admin.mjs"
+    "create-admin": "node server/create-admin.mjs",
+    "test": "node --test --test-concurrency=1 tests/"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "@hugeicons/react": "^1.1.11",
+    "motion": "^12.43.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.4.0",
+    "shadcn": "^4.24.1",
     "vite": "^8.4.5"
   }
 }

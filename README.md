@@ -119,15 +119,39 @@ The site creates a message for: booking confirmed, reminder (6 PM the evening be
 
 Register the templates with the exact wording in `notify.js` (`T`), variables in the order listed there. The provider code is written to each provider's published API but has not been tried against a live account yet: send yourself a test booking first.
 
+## Other phase 2 features
+
+- **Captcha (Reports page):** the server draws a small sum as strokes and checks the answer; each captcha works once, for 10 minutes. Set `CAPTCHA_SECRET` when running more than one server. For heavier abuse, add Cloudflare Turnstile later.
+- **Code-request limit:** at most 6 login or report codes per device every 15 minutes (codes cost money). Behind a proxy set `TRUST_PROXY=1` so the real visitor IP is used.
+- **Video consultations:** each video booking gets a private Jitsi Meet room (`VIDEO_BASE_URL`, default `https://meet.jit.si`). The patient's "Join video call" button opens 15 minutes before the slot; doctors use "Start video" in the staff panel. On the free meet.jit.si service the first person to join (the doctor) is asked to sign in with Google or GitHub once; a self-hosted Jitsi or a paid service removes that.
+- **Doctor profiles:** admins edit the title, years, qualifications, languages, achievements, the about text and the photo under Doctors → Edit profile. Photos (JPG/PNG/WebP, 3 MB) go to the public `doctor-photos` bucket. Adding brand-new doctors is still done in `src/data/site.js` + the database.
+- **Housekeeping:** every hour the server deletes expired sign-ins and code requests older than 2 days.
+
+## AI symptom guide (beta)
+
+On the "Which doctor?" page, patients describe their problem by voice or text (English or Hindi) and get a suggested department, urgency, possible reasons and doctors to book.
+
+- **Voice** uses the browser's own speech recognition and voice (free; best in Chrome and Edge).
+- **Answers** come from `server/guide.js` using Google Gemini (a short list of fast flash models, tried in order; `GEMINI_MODEL` to change). The symptom rules in `src/data/symptoms.js` are its knowledge, shared with the list-based guide.
+- **Safety:** emergency words (English, Hindi, Hinglish) are caught in code before the AI is called, and show the emergency number (Tele-MANAS 14416 for self-harm). The AI can only pick this hospital's departments, never names medicines, doses or doctors, and every answer is shown with the "not a diagnosis" notice.
+- **Privacy:** patients must agree first; nothing is saved by the hospital. Limits: 12 messages per chat, 40 per device per hour, `GUIDE_DAILY_LIMIT` AI calls per day.
+- **Switch on:** put `GEMINI_API_KEY` in `.env` (server only) and restart the server. On Gemini's free tier Google may use prompts to improve its products, so use a paid key before real patients use it. Without it the page shows only the list-based guide.
+- **Before launch:** the medical director must review `src/data/symptoms.js` and the rules in `server/guide.js`, and test it on real-style cases.
+
 ## Replace before launch
 - Doctor names and bios in `src/data/site.js` are **placeholders**. Put real photos in `public/doctors/<id>.jpg`, then change `DOCTOR_PHOTOS` so each doctor's `photo` is `'/doctors/<id>.jpg'`.
 - Replace the stock photos with the hospital's own photography (building, wards, theatres, ambulances).
 - Address, front-desk phone, email and map query are in `HOSPITAL` in `src/data/site.js`.
 - Accreditation line in the footer (NABH/NABL): keep it only if it is true.
 
-## Phase 2 (backend) hooks
-Every form marks its submit with a `// Phase 2` comment or an alert. To do:
-- OTP send/verify (SMS + WhatsApp Business API); the demo currently accepts any 6 digits
-- Server-side captcha (or Cloudflare Turnstile)
-- Appointments, slots, tokens, call-backs, blood stock, home-service bookings
-- Reports PDF from LIS/PACS, payment gateway (Razorpay/PayU), live queue over WebSocket
+## Project status
+
+- **Phase 1 (frontend):** done.
+- **Phase 2 (backend):** done, except parts that wait on outside accounts:
+  - WhatsApp/SMS sending: code ready in `server/notify.js`; needs the provider's API keys.
+  - Online bill payment (Razorpay/PayU): not built yet.
+  - Live OPD queue numbers: simulated until the hospital's queue system can send data. Bed numbers are entered by staff.
+  - MIS report exports for staff: not built yet.
+  - The symptom guide needs a paid Gemini key before real patients use it.
+- **Phase 3 (testing):** in progress. Run `npm test` with the API server running (see `tests/`).
+- **Phase 4 (deploy):** not started.

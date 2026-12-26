@@ -1,3 +1,4 @@
+import { openQuickSearch, QUICK_KEY } from './QuickSearch.jsx';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
@@ -75,6 +76,10 @@ export default function Header() {
             ))}
           </nav>
           <div className="header__cta">
+            <button className="header__search" onClick={openQuickSearch} aria-label={`Search the site (${QUICK_KEY})`}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              <span className="header__search-t">Search</span><kbd>{QUICK_KEY}</kbd>
+            </button>
             <Link to={user ? '/portal' : '/login'} className="header__acct">
               <span className="header__avatar" aria-hidden="true">{user ? user.name?.[0]?.toUpperCase() ?? 'P' : '○'}</span>
               <span>{t(user ? 'My account' : 'Log in')}</span>

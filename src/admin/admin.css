@@ -172,3 +172,14 @@
   .amain { padding-top: 70px; }
   .abars li { grid-template-columns: 110px 1fr 24px; }
 }
+
+/* doctor profile editor */
+.aedit-row td { background: var(--paper-2); }
+.aedit { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; padding: 8px 4px; }
+.aedit__photo { display: grid; gap: 10px; align-content: start; justify-items: start; }
+.aedit__photo img { width: 160px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: #fff; }
+.aedit__fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.aedit__fields label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.aedit__fields textarea.ainput { resize: vertical; font: inherit; line-height: 1.45; }
+.aedit__wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .aedit, .aedit__fields { grid-template-columns: 1fr; } }

@@ -5,7 +5,8 @@ import { Arrow, Btn, Reveal, SplitHeading, Counter, Portrait, Photo } from '../c
 import { useNow } from '../lib/hooks.js';
 import { openCallback } from '../components/CallbackDrawer.jsx';
 import MapBlock from '../components/MapBlock.jsx';
-import { useT } from '../lib/i18n.jsx';
+import { useT, useLang } from '../lib/i18n.jsx';
+import GuideBand from '../components/GuideBand.jsx';
 import { useStore } from '../lib/store.js';
 import { DEFAULT_BEDS, DEFAULT_OPS } from '../data/site.js';
 
@@ -50,6 +51,7 @@ function LiveStrip() {
 export default function Home() {
   const [hoverSvc, setHoverSvc] = useState(0);
   const t = useT();
+  const { lang } = useLang();
   const featured = DEPARTMENTS.map((d) => DOCTORS.find((doc) => doc.dept === d.slug));
 
   return (
@@ -68,7 +70,10 @@ export default function Home() {
               <Link className="chip" to="/appointment?for=other">{t('Someone else')}</Link>
             </Reveal>
             <Reveal delay={420} className="hero2__who">
-              <Link to="/which-doctor" className="link-u hero2__helper">{t('Not sure which doctor you need?')} <Arrow size={14} /></Link>
+              <a href="#guide" className="hero2__guide" onClick={(e) => { e.preventDefault(); document.getElementById('guide')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+                <span className="hero2__guide-mic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="2" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></span>
+                {lang === 'hi' ? 'समझ नहीं आ रहा किस डॉक्टर को दिखाएं? गाइड को बताइए' : 'Not sure which doctor? Tell our symptom guide'} <Arrow size={14} />
+              </a>
             </Reveal>
           </div>
           <div className="hero2__visual">
@@ -88,6 +93,9 @@ export default function Home() {
           <LiveStrip />
         </div>
       </section>
+
+      {/* ---------------- SYMPTOM GUIDE ---------------- */}
+      <GuideBand lang={lang} />
 
       {/* ---------------- MARQUEE ---------------- */}
       <div className="marquee" aria-hidden="true">

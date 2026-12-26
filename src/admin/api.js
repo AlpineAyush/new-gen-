@@ -13,15 +13,19 @@ export const staffApi = (method, path, body) => request(method, '/staff' + path,
 export const publicStatus = () => request('GET', '/public/status');
 export const staffLogin = (staffId, password) => request('POST', '/staff/login', { staffId, password });
 
-/** Sends a report PDF as raw bytes (the server checks it really is a PDF, max 10 MB). */
-export async function uploadReportFile(code, file) {
+/** Sends a file as raw bytes (the server checks what it really is). */
+async function uploadRaw(path, file, type) {
   let res;
   try {
-    res = await fetch(`${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/staff/reports/${encodeURIComponent(code)}/file`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/pdf', Authorization: `Bearer ${loadStaff()?.token}` }, body: file,
+    res = await fetch(`${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/staff${path}`, {
+      method: 'PUT', headers: { 'Content-Type': type, Authorization: `Bearer ${loadStaff()?.token}` }, body: file,
     });
   } catch { throw Object.assign(new Error('Upload failed. Check the connection and try again.'), { status: 0 }); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.message || 'Upload failed.'), { status: res.status });
   return data;
 }
+/** Report PDF, max 10 MB. */
+export const uploadReportFile = (code, file) => uploadRaw(`/reports/${encodeURIComponent(code)}/file`, file, 'application/pdf');
+/** Doctor portrait: JPG, PNG or WebP, max 3 MB. */
+export const uploadDoctorPhoto = (id, file) => uploadRaw(`/doctors/${encodeURIComponent(id)}/photo`, file, file.type || 'application/octet-stream');

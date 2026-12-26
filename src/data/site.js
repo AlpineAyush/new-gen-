@@ -251,21 +251,24 @@ export const DEFAULT_BEDS = [
 ];
 export const DEFAULT_OPS = { opdWait: 18, ambulances: 4 };
 
-// Admin edits to doctors (fee, OPD days, accepting bookings) are stored in
+// Admin edits to doctors (fee, OPD days, bookings, profile text, photo) are stored in
 // localStorage and applied here on load, so every public page sees them.
 const OVERRIDES_KEY = 'alpine.doctorOverrides';
+const BUILT_IN_PHOTO = Object.fromEntries(DOCTORS.map((d) => [d.id, d.photo])); // before any edits
 export function applyDoctorOverrides() {
   let o = {};
   try { o = JSON.parse(localStorage.getItem(OVERRIDES_KEY)) ?? {}; } catch { /* ignore */ }
   DOCTORS.forEach((d) => Object.assign(d, o[d.id] ?? {}));
 }
 export function saveDoctorOverride(id, patch) {
+  if ('photo' in patch && !patch.photo) patch = { ...patch, photo: BUILT_IN_PHOTO[id] }; // no uploaded photo: built-in one
   let o = {};
   try { o = JSON.parse(localStorage.getItem(OVERRIDES_KEY)) ?? {}; } catch { /* ignore */ }
   o[id] = { ...(o[id] ?? {}), ...patch };
   localStorage.setItem(OVERRIDES_KEY, JSON.stringify(o));
-  Object.assign(DOCTORS.find((d) => d.id === id), patch);
+  const d = DOCTORS.find((x) => x.id === id);
+  if (d) Object.assign(d, patch);
 }
-if (typeof localStorage !== 'undefined') applyDoctorOverrides();
+if (typeof window !== 'undefined') applyDoctorOverrides(); // browser only (the API server imports this file too)
 
 export const deptName = (slug) => DEPARTMENTS.find((d) => d.slug === slug)?.name ?? slug;

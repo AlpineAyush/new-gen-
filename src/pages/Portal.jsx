@@ -156,7 +156,7 @@ export default function Portal() {
                 </div>
                 <div className="row">
                   {next.mode === 'video'
-                    ? <button className="btn btn--sm"><span>Join video call</span><Arrow /></button>
+                    ? <VideoJoin a={next} now={now} />
                     : <Link to="/contact" className="btn btn--sm"><span>Get directions</span><Arrow /></Link>}
                   <Link to="/live" className="btn btn--sm btn--ghost"><span>Track OPD queue</span></Link>
                   <button className="link-u" onClick={() => cancel(next.id)}>Cancel</button>
@@ -286,6 +286,16 @@ export default function Portal() {
   );
 }
 
+// The video room opens 15 minutes before the slot and stays open for an hour after it starts.
+const videoOpen = (a, now) => !!a.videoUrl && now >= apptTime(a).getTime() - 15 * 60000 && now <= apptTime(a).getTime() + 60 * 60000;
+
+function VideoJoin({ a, now }) {
+  const t = typeof now === 'number' ? now : (now?.getTime?.() ?? Date.now());
+  if (!a.videoUrl) return <span className="muted pd__small">The video link appears here once your booking is confirmed.</span>;
+  if (videoOpen(a, t)) return <a className="btn btn--sm" href={a.videoUrl} target="_blank" rel="noopener noreferrer"><span>Join video call</span><Arrow /></a>;
+  return <button className="btn btn--sm" disabled title="Opens 15 minutes before your slot"><span>Video call opens 15 min before</span></button>;
+}
+
 function ApptRow({ a, past, onCancel }) {
   const d = DOCTORS.find((x) => x.id === a.doctor);
   const t = apptTime(a);
@@ -294,6 +304,7 @@ function ApptRow({ a, past, onCancel }) {
       <span className="pd__date"><b className="num">{t.getDate()}</b><small>{t.toLocaleDateString('en-IN', { month: 'short' })}</small></span>
       <span><b>{d?.name}</b><small>{deptName(d?.dept)} · {a.slot} · for {a.patient?.name}{!past && ` · token #${a.token}`}</small></span>
       <span className={`pd__pill ${past ? '' : 'is-ok'}`}>{past ? 'Completed' : a.mode === 'video' ? 'Video' : 'Booked'}</span>
+      {!past && a.mode === 'video' && videoOpen(a, Date.now()) && <a className="btn btn--sm" href={a.videoUrl} target="_blank" rel="noopener noreferrer"><span>Join</span></a>}
       {past
         ? <Link to={`/appointment?doctor=${a.doctor}`} className="btn btn--sm btn--ghost"><span>Book again</span></Link>
         : <button className="link-u pd__small" onClick={() => onCancel(a.id)}>Cancel</button>}

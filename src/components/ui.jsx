@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { useReveal, useCountUp } from '../lib/hooks.js';
 import { useT } from '../lib/i18n.jsx';
+import { DEMO, request } from '../lib/authApi.js';
+import CodeSlots from './bits/CodeSlots.jsx';
 
 export const Arrow = ({ size = 16, dir = 'right' }) => {
   const rot = { right: 0, down: 90, left: 180, up: -90, ne: -45 }[dir];
@@ -35,9 +37,12 @@ export function SplitHeading({ as: Tag = 'h1', lines, className = '' }) {
   return (
     <Tag ref={ref} className={className}>
       {lines.map((l, i) => (
-        <span className="split-line" key={i}>
-          <span style={{ transitionDelay: `${i * 90}ms` }}>{l}</span>
-        </span>
+        <Fragment key={i}>
+          {i > 0 && ' ' /* lines are blocks visually; the space keeps words apart for screen readers, titles and copy-paste */}
+          <span className="split-line">
+            <span style={{ transitionDelay: `${i * 90}ms` }}>{l}</span>
+          </span>
+        </Fragment>
       ))}
     </Tag>
   );
@@ -133,29 +138,47 @@ export function Field({ label, required, error, children, className = '' }) {
 }
 
 /** OTP: one real input (works with typing, paste and SMS autofill) drawn as 6 boxes. */
+// One-time code boxes (React Bits "CodeSlots", coloured to match the site). Same props as before.
 export function OtpInput({ length = 6, value, onChange }) {
-  const [focused, setFocused] = useState(false);
-  const active = Math.min(value.length, length - 1);
   return (
-    <div className="otp">
-      <input
-        className="otp__real"
-        inputMode="numeric" autoComplete="one-time-code" aria-label={`${length}-digit code`}
-        maxLength={length}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))}
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-      />
-      {Array.from({ length }, (_, i) => (
-        <span key={i} className={`otp__box ${focused && i === active ? 'is-active' : ''}`} aria-hidden="true">{value[i] ?? ''}</span>
-      ))}
-    </div>
+    <CodeSlots
+      className="otp-slots" length={length} value={value} onChange={(code) => onChange(code)}
+      accentColor="#2bb3a0" inkColor="#0f3d38" slotColor="#f2f8f7" digitColor="#0f3d38" dangerColor="#e5533d"
+      slotSize={52} gap={10} radius={14} ariaLabel={`${length}-digit code`}
+    />
   );
 }
 
 /** Visual captcha for Phase 1. Phase 2: swap for server-issued challenge
  *  (or Cloudflare Turnstile / hCaptcha) and verify on the backend. */
-export function Captcha({ onValid }) {
+// Demo: drawn in the browser. Live: the server draws a sum and checks the answer (see server/captcha.js);
+// onChange gets { token, answer } to send along, and `reload` (any changing value) fetches a new one.
+export function Captcha({ onValid, onChange, reload }) {
+  return DEMO ? <LocalCaptcha onValid={onValid} /> : <ServerCaptcha onValid={onValid} onChange={onChange} reload={reload} />;
+}
+
+function ServerCaptcha({ onValid, onChange, reload }) {
+  const [c, setC] = useState(null);
+  const [val, setVal] = useState('');
+  const [err, setErr] = useState('');
+  const load = () => {
+    setVal(''); setErr(''); setC(null);
+    request('GET', '/captcha').then(setC).catch(() => setErr('Could not load the captcha. Check your connection and tap New.'));
+  };
+  useEffect(load, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onValid?.(!!c && /^\d{1,2}$/.test(val.trim())); onChange?.({ token: c?.token, answer: val.trim() }); }, [val, c]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="captcha">
+      <div className="captcha__img">
+        {c ? <img src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(c.svg)} alt="A small sum to solve" width="150" height="52" /> : <span className="mono muted" style={{ fontSize: 12 }}>{err || 'Loading…'}</span>}
+      </div>
+      <button type="button" className="captcha__refresh mono" onClick={load}>↻ New</button>
+      <input className="input" inputMode="numeric" maxLength={2} placeholder="Answer to the sum" value={val} onChange={(e) => setVal(e.target.value.replace(/\D/g, ''))} aria-label="Captcha answer: add the two numbers" />
+    </div>
+  );
+}
+
+function LocalCaptcha({ onValid }) {
   const make = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const [code, setCode] = useState(make);
   const [val, setVal] = useState('');

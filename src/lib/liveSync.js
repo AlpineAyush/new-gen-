@@ -16,7 +16,7 @@ export async function syncLiveStatus() {
     setStore('beds', s.beds);
     setStore('ops', s.ops);
     setStore('bloodStock', s.blood);
-    s.doctors.forEach((d) => saveDoctorOverride(d.id, { days: d.days, fee: d.fee, paused: d.paused }));
+    s.doctors.forEach(({ id, ...profile }) => saveDoctorOverride(id, profile)); // days, fee, paused + any profile edits
     setStore('catalogAt', s.at);
     setStore('messaging', s.messages ?? null); // { channel: 'whatsapp'|'sms'|null, email }
   } catch { /* offline or server down: keep the last known numbers */ }

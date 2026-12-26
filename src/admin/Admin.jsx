@@ -5,7 +5,7 @@ import { useStore } from '../lib/store.js';
 import { syncLiveStatus } from '../lib/liveSync.js';
 import { Portrait, OtpInput } from '../components/ui.jsx';
 import { seedDemoData, clearDemoData } from './seed.js';
-import { LIVE, staffApi, staffLogin, loadStaff, storeStaff, uploadReportFile } from './api.js';
+import { LIVE, staffApi, staffLogin, loadStaff, storeStaff, uploadReportFile, uploadDoctorPhoto } from './api.js';
 import './admin.css';
 
 // ------------------------------------------------------------------
@@ -297,7 +297,7 @@ function Appointments({ staff }) {
                 <td><b>{a.patient?.name}</b><small>{a.patient?.age ? `${a.patient.age} y · ${a.patient.gender ?? ''}` : ''} · {a.id}</small></td>
                 {!staff.doctor && <td>{a.doctorName ?? a.doctor}<small>{deptName(a.dept)}</small></td>}
                 <td>{a.reason || '—'}</td>
-                <td>{a.mode === 'video' ? 'Video' : 'In person'}</td>
+                <td>{a.mode === 'video' ? (a.videoUrl ? <a className="alink" href={a.videoUrl} target="_blank" rel="noopener noreferrer">Start video ↗</a> : 'Video') : 'In person'}</td>
                 <td><Pill s={a.status} /></td>
                 <td className="aact">
                   {a.status === 'Booked' && <button className="abtn abtn--sm" onClick={() => set(a.id, 'Arrived')}>Mark arrived</button>}
@@ -364,6 +364,7 @@ function Doctors() {
   const [, force] = useState(0);
   const [q, setQ] = useState('');
   const [saved, setSaved] = useState(null);
+  const [editing, setEditing] = useState(null);
   const save = async (id, patch) => {
     if (!(await saveDoctor(id, patch))) return force((n) => n + 1);
     force((n) => n + 1); setSaved(id); setTimeout(() => setSaved(null), 1400);
@@ -371,13 +372,13 @@ function Doctors() {
   const list = DOCTORS.filter((d) => !q || `${d.name} ${deptName(d.dept)}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <header className="ahead"><div><h1>Doctors</h1><p className="amuted">Changes show on the website straight away{LIVE ? ', on every device' : ''}. Adding new doctors and editing bios comes in a later update.</p></div></header>
+      <header className="ahead"><div><h1>Doctors</h1><p className="amuted">Changes show on the website straight away{LIVE ? ', on every device within a minute' : ''}. Use “Edit profile” for the photo, title, qualifications, achievements and about text.</p></div></header>
       <div className="afilters"><input className="ainput" placeholder="Search doctor or department…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="acard atable-wrap">
         <table className="atable">
           <thead><tr><th>Doctor</th><th>OPD days</th><th>Fee (₹)</th><th>Online booking</th><th /></tr></thead>
           <tbody>
-            {list.map((d) => (
+            {list.map((d) => [
               <tr key={d.id} className={d.paused ? 'is-dim' : ''}>
                 <td><div className="adoc"><Portrait doctor={d} /><span><b>{d.name}</b><small>{deptName(d.dept)} · {d.years} yrs</small></span></div></td>
                 <td><div className="adays">{DAYS.map((day) => (
@@ -385,13 +386,72 @@ function Doctors() {
                 ))}</div></td>
                 <td><input className="ainput ainput--sm" type="number" min="0" step="50" defaultValue={d.fee} onBlur={(e) => +e.target.value !== d.fee && save(d.id, { fee: +e.target.value })} /></td>
                 <td><label className="aswitch"><input type="checkbox" checked={!d.paused} onChange={(e) => save(d.id, { paused: !e.target.checked })} /><span />{d.paused ? 'Paused' : 'Open'}</label></td>
-                <td>{saved === d.id ? <span className="aok">Saved ✓</span> : <Link to={`/doctors/${d.id}`} target="_blank" className="alink">View ↗</Link>}</td>
-              </tr>
-            ))}
+                <td className="aact">
+                  {saved === d.id ? <span className="aok">Saved ✓</span> : <Link to={`/doctors/${d.id}`} target="_blank" className="alink">View ↗</Link>}
+                  {LIVE && <button className="abtn abtn--sm abtn--ghost" onClick={() => setEditing(editing === d.id ? null : d.id)}>{editing === d.id ? 'Close' : 'Edit profile'}</button>}
+                </td>
+              </tr>,
+              editing === d.id && <tr key={`${d.id}-edit`} className="aedit-row"><td colSpan={5}><DoctorEditor d={d} onSaved={() => { force((n) => n + 1); setSaved(d.id); setTimeout(() => setSaved(null), 1400); }} /></td></tr>,
+            ])}
           </tbody>
         </table>
       </div>
     </>
+  );
+}
+
+const lines = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
+function DoctorEditor({ d, onSaved }) {
+  const { saveDoctor } = useData();
+  const [f, setF] = useState({
+    title: d.title ?? '', years: d.years ?? 0, qual: (d.qual ?? []).join('\n'), langs: (d.langs ?? []).join(', '),
+    achievements: (d.achievements ?? []).join('\n'), intro: d.intro ?? '',
+  });
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState(d.photo);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const pick = (file) => {
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return setErr('Use a JPG, PNG or WebP photo.');
+    if (file.size > 3 * 1024 * 1024) return setErr('The photo is larger than 3 MB.');
+    setErr(''); setPhoto(file); setPreview(URL.createObjectURL(file));
+  };
+  const submit = async (e) => {
+    e.preventDefault(); setErr('');
+    try {
+      if (photo) {
+        setBusy('Uploading photo…');
+        const r = await uploadDoctorPhoto(d.id, photo);
+        saveDoctorOverride(d.id, { photo: r.doctor.photo });
+      }
+      setBusy('Saving…');
+      const ok = await saveDoctor(d.id, {
+        title: f.title, years: Number(f.years), qual: lines(f.qual), langs: f.langs.split(',').map((x) => x.trim()).filter(Boolean),
+        achievements: lines(f.achievements), intro: f.intro,
+      });
+      if (ok) onSaved(); else setErr('Could not save. Check the fields and try again.');
+    } catch (e2) { setErr(e2.message); } finally { setBusy(''); }
+  };
+  return (
+    <form className="aedit" onSubmit={submit} noValidate>
+      <div className="aedit__photo">
+        {preview ? <img src={preview} alt={`Portrait of ${d.name}`} /> : <span className="amuted">No photo</span>}
+        <label className="abtn abtn--sm abtn--ghost" style={{ cursor: 'pointer' }}>Change photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => pick(e.target.files[0])} /></label>
+        <small>JPG, PNG or WebP, up to 3 MB. A portrait (taller than wide) looks best.</small>
+      </div>
+      <div className="aedit__fields">
+        <label><span>Title</span><input className="ainput" value={f.title} onChange={set('title')} placeholder="e.g. Senior Consultant, Cardiology" /></label>
+        <label><span>Years of experience</span><input className="ainput" type="number" min="0" max="70" value={f.years} onChange={set('years')} /></label>
+        <label><span>Languages <i className="amuted" style={{ fontStyle: 'normal', fontWeight: 400 }}>(comma separated)</i></span><input className="ainput" value={f.langs} onChange={set('langs')} placeholder="Hindi, English, Garhwali" /></label>
+        <label><span>Qualifications <i className="amuted" style={{ fontStyle: 'normal', fontWeight: 400 }}>(one per line)</i></span><textarea className="ainput" rows={4} value={f.qual} onChange={set('qual')} /></label>
+        <label className="aedit__wide"><span>Achievements <i className="amuted" style={{ fontStyle: 'normal', fontWeight: 400 }}>(one per line, up to 8)</i></span><textarea className="ainput" rows={5} value={f.achievements} onChange={set('achievements')} /></label>
+        <label className="aedit__wide"><span>About <i className="amuted" style={{ fontStyle: 'normal', fontWeight: 400 }}>({f.intro.length}/900)</i></span><textarea className="ainput" rows={4} maxLength={900} value={f.intro} onChange={set('intro')} /></label>
+        {err && <p className="aerr aedit__wide">{err}</p>}
+        <div className="aedit__wide"><button className="abtn" disabled={!!busy}>{busy || 'Save profile'}</button></div>
+      </div>
+    </form>
   );
 }
 

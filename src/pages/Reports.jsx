@@ -15,6 +15,8 @@ export default function Reports() {
   const [step, setStep] = useState(0);
   const [f, setF] = useState({ name: '', phone: '', reportNo: '' });
   const [captchaOk, setCaptchaOk] = useState(false);
+  const [captcha, setCaptcha] = useState({});
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [agree, setAgree] = useState(false);
   const [otp, setOtp] = useState('');
   const [err, setErr] = useState('');
@@ -30,16 +32,19 @@ export default function Reports() {
     setBusy(true); setErr('');
     try {
       if (DEMO) { setRequestId('demo'); restart(30); }
-      else { const r = await request('POST', '/reports/otp/send', { number: f.phone }); setRequestId(r.requestId); restart(r.resendAfter); }
+      else {
+        const r = await request('POST', '/reports/otp/send', { number: f.phone, captchaToken: captcha.token, captchaAnswer: captcha.answer });
+        setRequestId(r.requestId); restart(r.resendAfter);
+      }
       setOtp(''); setStep(1);
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) { setErr(e.message); setCaptchaKey((k) => k + 1); } finally { setBusy(false); }
   };
 
   const submit = (e) => {
     e.preventDefault();
     if (f.name.trim().length < 2) return setErr('Enter the patient name as registered');
     if (!/^[6-9]\d{9}$/.test(f.phone)) return setErr('Enter the registered 10-digit mobile number');
-    if (!captchaOk) return setErr('Captcha does not match — try again or tap “New”');
+    if (!captchaOk) return setErr(DEMO ? 'Captcha does not match — try again or tap “New”' : 'Solve the sum in the captcha');
     if (!agree) return setErr(CONSENT_ERR);
     sendCode();
   };
@@ -87,7 +92,7 @@ export default function Reports() {
                 <div className="input-prefix"><span className="num">+91</span><input className="input" inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '') })} /></div>
               </Field>
               <Field label="Report number (optional)" className="full"><input className="input" placeholder="e.g. LR-18204 — leave empty to see all" value={f.reportNo} onChange={(e) => setF({ ...f, reportNo: e.target.value })} /></Field>
-              <div className="full field"><span>Captcha <i>*</i></span><Captcha onValid={setCaptchaOk} /></div>
+              <div className="full field"><span>Captcha <i>*</i></span><Captcha onValid={setCaptchaOk} onChange={setCaptcha} reload={captchaKey} /></div>
               <Consent checked={agree} onChange={setAgree} forOther />
               {err && <p className="field__err full">{err}</p>}
               <div className="full"><Btn type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send OTP'}</Btn></div>
@@ -102,9 +107,9 @@ export default function Reports() {
               {err && <p className="field__err">{err}</p>}
               <div className="row between">
                 <Btn type="submit" disabled={busy}>{busy ? 'Checking…' : 'Verify'}</Btn>
-                <button type="button" className="mono link-u" disabled={left > 0 || busy} onClick={sendCode}>{left ? `Resend in ${left}s` : 'Resend OTP'}</button>
+                <button type="button" className="mono link-u" disabled={left > 0 || busy} onClick={DEMO ? sendCode : () => { setStep(0); setCaptchaKey((k) => k + 1); setErr('Solve the new sum to get a fresh code.'); }}>{left ? `Resend in ${left}s` : 'Resend OTP'}</button>
               </div>
-              <button type="button" className="link-u" style={{ alignSelf: 'start' }} onClick={() => { setStep(0); setErr(''); }}>← Change number</button>
+              <button type="button" className="link-u" style={{ alignSelf: 'start' }} onClick={() => { setStep(0); setErr(''); setCaptchaKey((k) => k + 1); }}>← Change number</button>
             </form>
           )}
 
