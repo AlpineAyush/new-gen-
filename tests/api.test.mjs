@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const ROOT = new URL('..', import.meta.url);
 const S = (f) => import(new URL(`server/${f}`, ROOT).href);
 await S('env.js');
-const { db } = await S('db.js');
+const { db, storage } = await S('db.js');
 const { newToken, sha256, hashPassword, istNow, addDays } = await S('util.js');
 const { SLOT_TIMES, DAY_KEYS } = await import(new URL('src/data/slots.js', ROOT).href);
 
@@ -79,9 +79,28 @@ after(async () => {
   await del('notifications', { created_at: `gte.${STARTED}` });
   if (made.patients.length) await del('patients', { id: `in.(${made.patients.join(',')})` });
   if (made.staff.length) await del('staff', { id: `in.(${made.staff.join(',')})` });
+  // leftovers from the upload tests, if one failed halfway
+  try {
+    const left = await db.select('lab_reports', { patient_name: `like.${TAG}*` }, { select: 'id,file_path' });
+    const files = left.map((r) => r.file_path).filter(Boolean);
+    if (files.length) await storage.remove('lab-reports', files);
+    if (left.length) await del('lab_reports', { id: `in.(${left.map((r) => r.id).join(',')})` });
+  } catch (e) { console.error('cleanup lab_reports:', e.message); }
+  if (ctx.photoDoc) {
+    try {
+      const d = await db.one('doctors', { id: `eq.${ctx.photoDoc.id}` }, { select: 'photo_url' });
+      const mine = d?.photo_url?.split('/object/public/doctor-photos/')[1];
+      if (d?.photo_url !== ctx.photoDoc.url) await db.update('doctors', { id: `eq.${ctx.photoDoc.id}` }, { photo_url: ctx.photoDoc.url });
+      if (mine) await storage.remove('doctor-photos', [mine]);
+    } catch (e) { console.error('cleanup doctor photo:', e.message); }
+  }
   await del('otp_requests', { created_at: `gte.${STARTED}` });
   await del('audit_log', { created_at: `gte.${STARTED}` });
 });
+
+// small valid files for the upload tests
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n', 'latin1');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /* ------------------------------------------------------------------ public */
 test('public: health, status, slots, captcha', async () => {
@@ -260,4 +279,125 @@ test('symptom guide: real AI answer (only with TEST_AI=1)', { skip: process.env.
   assert.ok(['ai', 'fallback'].includes(r.data.source));
   assert.ok(r.data.answer.reply.length > 0);
   assert.ok(!/\b\d+\s?mg\b/i.test(JSON.stringify(r.data.answer)), 'no doses in the answer');
+});
+
+/* ------------------------------------------------------------- uploads */
+test('lab reports: upload, patient download, privacy, withdraw', async () => {
+  const lab = await makeStaff('LAB931', 'lab');
+  // who may create reports
+  const body = { patient: `${TAG} Report`, phone: '6000000931', test: 'Complete blood count', category: 'Pathology' };
+  assert.equal((await call('POST', '/staff/reports', body, ctx.desk.token)).status, 403, 'front desk cannot add reports');
+  assert.equal((await call('POST', '/staff/reports', body, ctx.doctor.token)).status, 403, 'doctors cannot add reports');
+  assert.equal((await call('POST', '/staff/reports', { ...body, phone: '12345' }, lab.token)).status, 422, 'bad phone refused');
+  const made1 = await call('POST', '/staff/reports', body, lab.token);
+  assert.equal(made1.status, 200, made1.data.message);
+  const code = made1.data.report.id;
+  assert.equal(made1.data.report.status, 'Processing');
+
+  // patient sees it as processing, no PDF yet
+  let mine = await call('GET', '/me/reports', undefined, ctx.pat.token);
+  assert.equal(mine.data.reports.find((r) => r.id === code)?.status, 'Processing');
+  assert.equal((await call('GET', `/me/reports/${code}/pdf`, undefined, ctx.pat.token)).status, 409, 'no PDF before upload');
+
+  // upload checks
+  const put = (buf, token, type = 'application/pdf') => call('PUT', `/staff/reports/${code}/file`, undefined, token, { raw: buf, type });
+  assert.equal((await put(PDF, ctx.desk.token)).status, 403, 'front desk cannot upload');
+  assert.equal((await put(Buffer.from('MZ fake program'), lab.token)).status, 422, 'not a PDF refused (even if labelled PDF)');
+  assert.equal((await put(Buffer.alloc(0), lab.token)).status, 422, 'empty file refused');
+  assert.equal((await call('PUT', '/staff/reports/NOPE-1/file', undefined, lab.token, { raw: PDF, type: 'application/pdf' })).status, 404);
+  const big = await put(Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024 + 10)]), lab.token);
+  assert.equal(big.status, 413, 'PDF over 10 MB refused');
+  assert.equal((await call('GET', '/health')).status, 200, 'server still answers after a refused big upload');
+  const up = await put(PDF, lab.token);
+  assert.equal(up.status, 200, up.data.message);
+  assert.equal(up.data.report.status, 'Ready');
+  assert.equal(up.data.report.size, PDF.length);
+
+  // a "report ready" message is queued for the patient
+  let msgs = [];
+  for (let i = 0; i < 10 && !msgs.length; i++) {
+    msgs = await db.select('notifications', { entity: 'eq.lab_report', entity_id: `eq.${code}`, template: 'eq.report_ready' }, { select: 'id' });
+    if (!msgs.length) await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.ok(msgs.length === 1, 'one report-ready message queued');
+
+  // the right patient downloads the same bytes; others can't
+  mine = await call('GET', '/me/reports', undefined, ctx.pat.token);
+  assert.equal(mine.data.reports.find((r) => r.id === code)?.status, 'Ready');
+  const dl = await fetch(`${API}/me/reports/${code}/pdf`, { headers: { Authorization: `Bearer ${ctx.pat.token}` } });
+  assert.equal(dl.status, 200);
+  assert.equal(dl.headers.get('content-type'), 'application/pdf');
+  assert.match(dl.headers.get('content-disposition') || '', /^attachment; filename="Alpine-/);
+  assert.equal(dl.headers.get('cache-control'), 'no-store');
+  assert.ok(Buffer.from(await dl.arrayBuffer()).equals(PDF), 'downloaded PDF matches the upload');
+  assert.equal((await call('GET', '/me/reports', undefined, ctx.pat2.token)).data.reports.some((r) => r.id === code), false, 'other patient does not see it');
+  assert.equal((await call('GET', `/me/reports/${code}/pdf`, undefined, ctx.pat2.token)).status, 404, 'other patient cannot download it');
+  assert.equal((await call('GET', `/reports/${code}/pdf`, undefined, 'f'.repeat(64))).status, 401, 'made-up Reports-page pass refused');
+  assert.equal((await call('GET', `/reports/${code}/pdf`)).status, 401, 'no pass refused');
+
+  // staff list shows it; withdraw removes report and file
+  const list = await call('GET', '/staff/reports', undefined, lab.token);
+  assert.ok(list.data.reports.some((r) => r.id === code && r.file));
+  assert.equal((await call('GET', '/staff/reports', undefined, ctx.doctor.token)).status, 403, 'doctor cannot list all reports');
+  const row = await db.one('lab_reports', { code: `eq.${code}` }, { select: 'file_path' });
+  assert.equal((await call('DELETE', `/staff/reports/${code}`, undefined, lab.token)).status, 200);
+  assert.equal(await db.one('lab_reports', { code: `eq.${code}` }), null, 'report row removed');
+  await assert.rejects(storage.download('lab-reports', row.file_path), 'stored PDF removed');
+  assert.equal((await call('GET', `/me/reports/${code}/pdf`, undefined, ctx.pat.token)).status, 404, 'withdrawn report cannot be downloaded');
+});
+
+test('doctor photo: upload checks, replace, public link', async () => {
+  const id = ctx.other;
+  ctx.photoDoc = { id, url: (await db.one('doctors', { id: `eq.${id}` }, { select: 'photo_url' })).photo_url };
+  const put = (buf, token, type = 'image/png') => call('PUT', `/staff/doctors/${id}/photo`, undefined, token, { raw: buf, type });
+  assert.equal((await put(PNG)).status, 401, 'no sign-in');
+  assert.equal((await put(PNG, ctx.desk.token)).status, 403, 'front desk cannot change photos');
+  assert.equal((await put(PNG, ctx.otherDoctor.token)).status, 403, 'a doctor cannot change photos');
+  assert.equal((await put(Buffer.from('<svg onload="alert(1)"/>'), ctx.admin.token)).status, 422, 'SVG/script refused (even if labelled PNG)');
+  assert.equal((await put(PDF, ctx.admin.token, 'image/jpeg')).status, 422, 'PDF refused');
+  assert.equal((await put(Buffer.concat([PNG, Buffer.alloc(3 * 1024 * 1024)]), ctx.admin.token)).status, 413, 'over 3 MB refused');
+  assert.equal((await call('PUT', '/staff/doctors/nobody-here/photo', undefined, ctx.admin.token, { raw: PNG, type: 'image/png' })).status, 404);
+
+  const a = await put(PNG, ctx.admin.token);
+  assert.equal(a.status, 200, a.data.message);
+  const urlA = a.data.doctor.photo;
+  assert.match(urlA || '', /\/object\/public\/doctor-photos\/.+\.png$/, `public photo link: ${urlA}`);
+  const img = await fetch(urlA);
+  assert.equal(img.status, 200, 'photo is publicly viewable');
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(PNG), 'served photo matches the upload');
+  const pub = await call('GET', '/public/status');
+  assert.equal(pub.data.doctors.find((d) => d.id === id)?.photo, urlA, 'public status shows the new photo');
+
+  // replacing removes the old file
+  await new Promise((r) => setTimeout(r, 5));
+  const b = await put(PNG, ctx.admin.token);
+  assert.equal(b.status, 200);
+  assert.notEqual(b.data.doctor.photo, urlA, 'new file name each time');
+  // checked in storage itself: the public CDN may keep serving a cached copy for a short while
+  const oldPath = urlA.split('/object/public/doctor-photos/')[1];
+  let gone = false;
+  for (let i = 0; i < 10 && !gone; i++) { gone = await storage.download('doctor-photos', oldPath).then(() => false, () => true); if (!gone) await new Promise((r) => setTimeout(r, 300)); }
+  assert.ok(gone, 'old photo file removed from storage');
+});
+
+test('live numbers: staff changes show on the public status at once (no stale cache)', async () => {
+  const before = await call('GET', '/public/status');
+  const bed = before.data.beds[0];
+  const blood = before.data.blood[0];
+  const target = bed.free > 0 ? bed.free - 1 : Math.min(bed.total, 1);
+  try {
+    assert.equal((await call('PATCH', '/staff/beds', { ward: bed.name, free: target }, ctx.doctor.token)).status, 403, 'doctor cannot change beds');
+    assert.equal((await call('PATCH', '/staff/beds', { ward: bed.name, free: bed.total + 1 }, ctx.desk.token)).status, 422, 'more free beds than total refused');
+    assert.equal((await call('PATCH', '/staff/beds', { ward: bed.name, free: target }, ctx.desk.token)).status, 200);
+    assert.equal((await call('PATCH', '/staff/blood', { group: blood.group, units: blood.units + 1 }, ctx.desk.token)).status, 200);
+    const after1 = await call('GET', '/public/status');
+    assert.equal(after1.data.beds.find((b) => b.name === bed.name).free, target, 'bed change visible immediately');
+    assert.equal(after1.data.blood.find((b) => b.group === blood.group).units, blood.units + 1, 'blood change visible immediately');
+  } finally {
+    await call('PATCH', '/staff/beds', { ward: bed.name, free: bed.free }, ctx.desk.token);
+    await call('PATCH', '/staff/blood', { group: blood.group, units: blood.units }, ctx.desk.token);
+  }
+  const restored = await call('GET', '/public/status');
+  assert.equal(restored.data.beds.find((b) => b.name === bed.name).free, bed.free, 'beds put back');
+  assert.equal(restored.data.blood.find((b) => b.group === blood.group).units, blood.units, 'blood put back');
 });

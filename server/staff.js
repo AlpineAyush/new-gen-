@@ -64,22 +64,36 @@ function toPublicDoctor(d) {
 /* ---------------- public: live numbers + website forms ---------------- */
 const formLimit = limiter(8, 10, 'Too many requests from this device. Please call the hospital instead.');
 
+// Every visitor asks for the live status on arrival and once a minute. One database read is shared
+// for a few seconds, and dropped as soon as staff change beds, wait times, blood stock or a doctor.
+const STATUS_TTL = 5000;
+let statusCache = null; // { at, promise }
+const statusChanged = () => { statusCache = null; };
+
+async function readStatus() {
+  const [beds, ops, blood, doctors] = await Promise.all([
+    db.select('beds', {}, { order: 'sort.asc' }),
+    db.one('ops_status', { id: 'eq.1' }),
+    db.select('blood_stock', {}, { order: 'sort.asc' }),
+    db.select('doctors', {}, { select: 'id,opd_days,fee,accepting_bookings,title,years,qualifications,languages,achievements,intro,photo_url' }),
+  ]);
+  return {
+    beds: beds.map((b) => ({ name: b.ward, free: b.free, total: b.total })),
+    ops: { opdWait: ops?.opd_wait_min ?? 0, ambulances: ops?.ambulances_ready ?? 0 },
+    blood: blood.map((b) => ({ group: b.blood_group, units: b.units })),
+    doctors: doctors.map(toPublicDoctor),
+    messages: notifyMode(), // so the site only promises a WhatsApp/SMS when one is really sent
+    at: new Date().toISOString(),
+  };
+}
+
 export const publicRoutes = {
-  'GET /public/status': async () => {
-    const [beds, ops, blood, doctors] = await Promise.all([
-      db.select('beds', {}, { order: 'sort.asc' }),
-      db.one('ops_status', { id: 'eq.1' }),
-      db.select('blood_stock', {}, { order: 'sort.asc' }),
-      db.select('doctors', {}, { select: 'id,opd_days,fee,accepting_bookings,title,years,qualifications,languages,achievements,intro,photo_url' }),
-    ]);
-    return {
-      beds: beds.map((b) => ({ name: b.ward, free: b.free, total: b.total })),
-      ops: { opdWait: ops?.opd_wait_min ?? 0, ambulances: ops?.ambulances_ready ?? 0 },
-      blood: blood.map((b) => ({ group: b.blood_group, units: b.units })),
-      doctors: doctors.map(toPublicDoctor),
-      messages: notifyMode(), // so the site only promises a WhatsApp/SMS when one is really sent
-      at: new Date().toISOString(),
-    };
+  'GET /public/status': () => {
+    if (statusCache && Date.now() - statusCache.at < STATUS_TTL) return statusCache.promise;
+    const entry = { at: Date.now(), promise: readStatus() };
+    statusCache = entry;
+    entry.promise.catch(() => { if (statusCache === entry) statusCache = null; }); // never keep a failure
+    return entry.promise;
   },
 
   // Every public form (call back, ambulance, home services, blood, donors, international)
@@ -251,6 +265,7 @@ export const staffRoutes = {
     if ('achievements' in b) patch.achievements = list(b.achievements, 8, 220, 'Achievements');
     if (!Object.keys(patch).length) throw new ApiError(422, 'nothing', 'Nothing to change.');
     const rows = await db.update('doctors', { id: `eq.${id}` }, patch);
+    statusChanged();
     if (!rows.length) throw new ApiError(404, 'not_found', 'Doctor not found.');
     log(s, 'doctor.updated', 'doctor', id, { fields: Object.keys(patch) });
     return { doctor: toPublicDoctor(rows[0]) };
@@ -270,6 +285,7 @@ export const staffRoutes = {
     const path = `${id}-${Date.now()}.${kind[0]}`; // new name each time, so no old copy is served from cache
     await storage.upload('doctor-photos', path, buf, kind[1]);
     const [row] = await db.update('doctors', { id: `eq.${id}` }, { photo_url: storage.publicUrl('doctor-photos', path) });
+    statusChanged();
     const old = d.photo_url?.split('/object/public/doctor-photos/')[1];
     if (old) storage.remove('doctor-photos', [old]).catch(() => {});
     log(s, 'doctor.photo', 'doctor', id, { bytes: buf.length });
@@ -284,6 +300,7 @@ export const staffRoutes = {
     const free = Number(b.free);
     if (!Number.isInteger(free) || free < 0 || free > bed.total) throw new ApiError(422, 'bad_number', `Free beds must be between 0 and ${bed.total}.`);
     await db.update('beds', { ward: `eq.${bed.ward}` }, { free });
+    statusChanged();
     log(s, 'beds.updated', 'beds', bed.ward, { from: bed.free, to: free });
     return { ok: true };
   },
@@ -294,6 +311,7 @@ export const staffRoutes = {
     if ('opdWait' in b) { const v = Number(b.opdWait); if (!Number.isInteger(v) || v < 0 || v > 600) throw new ApiError(422, 'bad_number', 'OPD wait must be 0–600 minutes.'); patch.opd_wait_min = v; }
     if ('ambulances' in b) { const v = Number(b.ambulances); if (!Number.isInteger(v) || v < 0 || v > 50) throw new ApiError(422, 'bad_number', 'Ambulances must be 0–50.'); patch.ambulances_ready = v; }
     await db.update('ops_status', { id: 'eq.1' }, patch);
+    statusChanged();
     log(s, 'ops.updated', 'ops_status', '1', patch);
     return { ok: true };
   },
@@ -303,6 +321,7 @@ export const staffRoutes = {
     const units = Number(b.units);
     if (!Number.isInteger(units) || units < 0 || units > 2000) throw new ApiError(422, 'bad_number', 'Units must be 0–2000.');
     const rows = await db.update('blood_stock', { blood_group: `eq.${String(b.group ?? '')}` }, { units });
+    statusChanged();
     if (!rows.length) throw new ApiError(404, 'not_found', 'Blood group not found.');
     log(s, 'blood.updated', 'blood_stock', b.group, { units });
     return { ok: true };

@@ -7,26 +7,53 @@ import EmergencyDock from './components/EmergencyDock.jsx';
 import CallbackDrawer from './components/CallbackDrawer.jsx';
 
 import Home from './pages/Home.jsx';
-import Services from './pages/Services.jsx';
-import ServiceDetail from './pages/ServiceDetail.jsx';
-import Departments from './pages/Departments.jsx';
-import DepartmentDetail from './pages/DepartmentDetail.jsx';
-import Doctors from './pages/Doctors.jsx';
-import DoctorProfile from './pages/DoctorProfile.jsx';
-import Appointment from './pages/Appointment.jsx';
-import Reports from './pages/Reports.jsx';
 import Emergency from './pages/Emergency.jsx';
-import International from './pages/International.jsx';
-import Packages from './pages/Packages.jsx';
-import LiveStatus from './pages/LiveStatus.jsx';
-import PatientsGuide from './pages/PatientsGuide.jsx';
-import Contact from './pages/Contact.jsx';
-import Login from './pages/Login.jsx';
-import Portal from './pages/Portal.jsx';
-import Legal from './pages/Legal.jsx';
-import WhichDoctor from './pages/WhichDoctor.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { useLiveSync } from './lib/liveSync.js';
+
+// Other pages load when first opened, so the first visit downloads less.
+// Home, Emergency and 404 stay in the main file: they must show instantly.
+const pages = {
+  Services: () => import('./pages/Services.jsx'),
+  ServiceDetail: () => import('./pages/ServiceDetail.jsx'),
+  Departments: () => import('./pages/Departments.jsx'),
+  DepartmentDetail: () => import('./pages/DepartmentDetail.jsx'),
+  Doctors: () => import('./pages/Doctors.jsx'),
+  DoctorProfile: () => import('./pages/DoctorProfile.jsx'),
+  Appointment: () => import('./pages/Appointment.jsx'),
+  Reports: () => import('./pages/Reports.jsx'),
+  International: () => import('./pages/International.jsx'),
+  Packages: () => import('./pages/Packages.jsx'),
+  LiveStatus: () => import('./pages/LiveStatus.jsx'),
+  PatientsGuide: () => import('./pages/PatientsGuide.jsx'),
+  Contact: () => import('./pages/Contact.jsx'),
+  Login: () => import('./pages/Login.jsx'),
+  Portal: () => import('./pages/Portal.jsx'),
+  Legal: () => import('./pages/Legal.jsx'),
+  WhichDoctor: () => import('./pages/WhichDoctor.jsx'),
+};
+const Services = lazy(pages.Services);
+const ServiceDetail = lazy(pages.ServiceDetail);
+const Departments = lazy(pages.Departments);
+const DepartmentDetail = lazy(pages.DepartmentDetail);
+const Doctors = lazy(pages.Doctors);
+const DoctorProfile = lazy(pages.DoctorProfile);
+const Appointment = lazy(pages.Appointment);
+const Reports = lazy(pages.Reports);
+const International = lazy(pages.International);
+const Packages = lazy(pages.Packages);
+const LiveStatus = lazy(pages.LiveStatus);
+const PatientsGuide = lazy(pages.PatientsGuide);
+const Contact = lazy(pages.Contact);
+const Login = lazy(pages.Login);
+const Portal = lazy(pages.Portal);
+const Legal = lazy(pages.Legal);
+const WhichDoctor = lazy(pages.WhichDoctor);
+// After the first page is up and the browser is idle, fetch the most-used pages in the background.
+if (typeof window !== 'undefined') {
+  const warm = () => ['Doctors', 'Appointment', 'WhichDoctor', 'Services', 'Reports'].forEach((n) => pages[n]().catch(() => {}));
+  window.addEventListener('load', () => (window.requestIdleCallback || ((f) => setTimeout(f, 2000)))(warm, { timeout: 4000 }), { once: true });
+}
 
 // Staff area is a separate bundle, so patients never download it.
 const Admin = lazy(() => import('./admin/Admin.jsx'));
@@ -65,7 +92,7 @@ export default function App() {
       </Suspense>
     );
   }
-  if (pathname === '/login') return <><ScrollToTop /><Login /></>; // full-screen, no site chrome
+  if (pathname === '/login') return <Suspense fallback={null}><ScrollToTop /><Login /></Suspense>; // full-screen, no site chrome
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
@@ -73,6 +100,7 @@ export default function App() {
       <Header />
       <QuickSearch />
       <main id="main">
+        <Suspense fallback={<div className="page-loading" aria-busy="true" />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/services" element={<Services />} />
@@ -97,6 +125,7 @@ export default function App() {
           <Route path="/patient-rights" element={<Legal doc="patient-rights" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
       <Footer />
       <EmergencyDock />
