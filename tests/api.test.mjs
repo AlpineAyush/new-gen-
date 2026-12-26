@@ -401,3 +401,21 @@ test('live numbers: staff changes show on the public status at once (no stale ca
   assert.equal(restored.data.beds.find((b) => b.name === bed.name).free, bed.free, 'beds put back');
   assert.equal(restored.data.blood.find((b) => b.group === blood.group).units, blood.units, 'blood put back');
 });
+
+test('login codes: never sent without a correct captcha', async (t) => {
+  // Only wrong or missing captchas are tried, so no SMS is ever sent.
+  const base = { channel: 'sms', countryCode: '91', number: '6000000931' };
+  const none = await call('POST', '/auth/otp/send', base);
+  if (none.status === 429) return t.skip(LIMITED);
+  assert.equal(none.status, 422, 'no captcha refused');
+  assert.equal(none.data.code, 'bad_captcha');
+  const c = (await call('GET', '/captcha')).data;
+  const wrong = await call('POST', '/auth/otp/send', { ...base, captchaToken: c.token, captchaAnswer: '999' });
+  if (wrong.status === 429) return t.skip(LIMITED);
+  assert.equal(wrong.status, 422, 'wrong captcha refused');
+  const fake = await call('POST', '/auth/otp/send', { ...base, captchaToken: 'x.y.z', captchaAnswer: '1' });
+  if (fake.status === 429) return t.skip(LIMITED);
+  assert.equal(fake.status, 422, 'made-up captcha refused');
+  const rows = await db.select('otp_requests', { phone: 'eq.+916000000931', created_at: `gte.${STARTED}` }, { select: 'id' });
+  assert.equal(rows.length, 0, 'no code request was made');
+});

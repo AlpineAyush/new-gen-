@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Field, Btn, OtpInput, Consent, CONSENT_ERR } from './ui.jsx';
+import { Field, Btn, OtpInput, Consent, Captcha, CONSENT_ERR } from './ui.jsx';
 import { useCountdown } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { sendOtp, verifyOtp, linkPhone, DEMO } from '../lib/authApi.js';
@@ -22,15 +22,19 @@ export default function OtpLogin({ mode = 'phone', onDone, link, compact }) {
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(!!link);
   const [requestId, setRequestId] = useState(null);
+  // each captcha works once (right or wrong), so a new one is loaded after every send
+  const [captchaOk, setCaptchaOk] = useState(false);
+  const [captcha, setCaptcha] = useState({});
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [left, restart] = useCountdown(30);
   const target = intl ? `${f.country} ${f.wa}` : `+91 ${f.phone}`;
 
   const request = async () => {
     setBusy(true); setErr('');
     try {
-      const r = await sendOtp({ channel: intl ? 'whatsapp' : 'sms', countryCode: intl ? f.country.replace('+', '') : '91', number: intl ? f.wa : f.phone, passport: intl ? f.passport.toUpperCase() : undefined });
+      const r = await sendOtp({ channel: intl ? 'whatsapp' : 'sms', countryCode: intl ? f.country.replace('+', '') : '91', number: intl ? f.wa : f.phone, passport: intl ? f.passport.toUpperCase() : undefined, captchaToken: captcha.token, captchaAnswer: captcha.answer });
       setRequestId(r.requestId); setStep(1); setOtp(''); restart(r.resendAfter);
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) { setErr(e.message); } finally { setBusy(false); setCaptchaKey((k) => k + 1); }
   };
 
   const send = (e) => {
@@ -39,6 +43,7 @@ export default function OtpLogin({ mode = 'phone', onDone, link, compact }) {
       if (!/^[A-Z0-9]{6,9}$/i.test(f.passport)) return setErr('Enter a valid passport number (6–9 letters/digits)');
       if (!/^\d{6,14}$/.test(f.wa)) return setErr('Enter your WhatsApp number');
     } else if (!/^[6-9]\d{9}$/.test(f.phone)) return setErr('Enter a valid 10-digit mobile number');
+    if (!captchaOk) return setErr(DEMO ? 'Captcha does not match. Try again or tap “New”.' : 'Solve the sum in the captcha');
     if (!agree) return setErr(CONSENT_ERR);
     request();
   };
@@ -78,6 +83,7 @@ export default function OtpLogin({ mode = 'phone', onDone, link, compact }) {
           <div className="input-prefix"><span className="num">+91</span><input className="input" inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '') })} autoComplete="tel-national" /></div>
         </Field>
       )}
+      <div className="field"><span>Captcha<i> *</i></span><Captcha onValid={setCaptchaOk} onChange={setCaptcha} reload={captchaKey} /></div>
       {!link && <Consent checked={agree} onChange={setAgree} />}
       {err && <p className="field__err" role="alert">{err}</p>}
       <Btn type="submit" block disabled={busy}>{busy ? 'Sending…' : intl ? 'Send OTP on WhatsApp' : 'Send OTP'}</Btn>
@@ -91,7 +97,7 @@ export default function OtpLogin({ mode = 'phone', onDone, link, compact }) {
       {DEMO && <p className="muted" style={{ fontSize: 12.5 }}>Demo mode: any 6 digits work until the OTP API is connected.</p>}
       {err && <p className="field__err" role="alert">{err}</p>}
       <Btn type="submit" block disabled={busy}>{busy ? 'Checking…' : link ? 'Verify mobile' : 'Verify & continue'}</Btn>
-      <button type="button" className="link-u" disabled={left > 0 || busy} onClick={request} style={{ opacity: left ? .5 : 1, alignSelf: 'center', fontSize: 14 }}>
+      <button type="button" className="link-u" disabled={left > 0 || busy} onClick={DEMO ? request : () => { setStep(0); setErr('Solve the new sum to get a fresh code.'); }} style={{ opacity: left ? .5 : 1, alignSelf: 'center', fontSize: 14 }}>
         {left ? `Resend code in ${left}s` : 'Resend code'}
       </button>
     </form>

@@ -9,7 +9,7 @@
 // and "Continue with Google" signs in a sample user.
 //
 // Backend contract (Phase 2 builds these):
-//   POST /auth/otp/send    { channel: 'sms'|'whatsapp', countryCode: '91', number: '98…', passport? }
+//   POST /auth/otp/send    { channel: 'sms'|'whatsapp', countryCode: '91', number: '98…', passport?, captchaToken, captchaAnswer }
 //                          → { requestId, resendAfter }        (seconds)
 //   POST /auth/otp/verify  { requestId, code }
 //                          → { token, user: { id, name, phone, email?, type } }
@@ -77,9 +77,9 @@ export const logoutApi = (token) => request('POST', '/auth/logout', {}, token).c
 export const takenSlots = (doctor, date) => request('GET', `/slots?doctor=${encodeURIComponent(doctor)}&date=${date}`);
 
 /** Ask the server to send a code. Returns { requestId, resendAfter }. */
-export async function sendOtp({ channel, countryCode, number, passport }) {
+export async function sendOtp({ channel, countryCode, number, passport, captchaToken, captchaAnswer }) {
   if (DEMO) { await wait(500); return { requestId: 'demo-' + Date.now(), resendAfter: 30 }; }
-  return post('/auth/otp/send', { channel, countryCode, number, passport });
+  return post('/auth/otp/send', { channel, countryCode, number, passport, captchaToken, captchaAnswer });
 }
 
 /** Check the code. Returns { token, user }. */

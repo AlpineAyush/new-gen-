@@ -16,7 +16,7 @@ import { db, DB_READY, DbError } from './db.js';
 import { ApiError, FileReply, isUuid, sha256, clean, istNow, addDays, minutesUntil, newToken, isToken, otpLimit, audit as auditAs } from './util.js';
 import { staffRoutes, publicRoutes } from './staff.js';
 import { reportRoutes } from './reports.js';
-import { captchaRoutes } from './captcha.js';
+import { captchaRoutes, checkCaptcha } from './captcha.js';
 import { guideRoutes } from './guide.js';
 import { onBooked, onCancelled, notifyMode, startNotifier } from './notify.js';
 import { SLOT_TIMES, BOOKING_DAYS, DAY_KEYS } from '../src/data/slots.js';
@@ -262,7 +262,8 @@ function memberRow(m) {
 
 /* ---------------- routes ---------------- */
 const routes = {
-  'POST /auth/otp/send': (b, _t, _q, _p, ctx) => { otpLimit(ctx.ip); return startOtp(b); },
+  // A code only after a solved captcha, so bots can't spend SMS credit or message strangers' numbers.
+  'POST /auth/otp/send': (b, _t, _q, _p, ctx) => { otpLimit(ctx.ip); checkCaptcha(b.captchaToken, b.captchaAnswer); return startOtp(b); },
 
   'POST /auth/otp/verify': async (b) => {
     const req = await checkOtp(b);
