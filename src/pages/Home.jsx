@@ -116,14 +116,17 @@ export default function Home() {
               {SERVICES.map((s, i) => (
                 <li key={s.slug} onMouseEnter={() => setHoverSvc(i)} className={hoverSvc === i ? 'is-active' : ''}>
                   <Link to={`/services/${s.slug}`}>
+                    <img className="svc__thumb" src={img(s.image, 640, 800)} alt="" loading="lazy" />{/* phones only: swipe cards */}
                     <span className="num muted">{s.no}</span>
                     <span className="svc__t">{s.title}</span>
                     <span className="svc__s">{s.short}</span>
+                    <span className="svc__pts">{s.points.slice(0, 2).map((pt) => <span key={pt}>{pt}</span>)}</span>
                     <span className="svc__a"><Arrow dir="ne" size={20} /></span>
                   </Link>
                 </li>
               ))}
             </ul>
+            <p className="svc__hint mono" aria-hidden="true">Swipe to see all {SERVICES.length} services →</p>
             <aside className="svc__card" aria-hidden="true">
               {SERVICES.map((s, i) => (
                 <img key={s.slug} className={`svc__card-img ${i === hoverSvc ? 'is-on' : ''}`} src={img(s.image, 720, 900)} alt="" loading="lazy" />

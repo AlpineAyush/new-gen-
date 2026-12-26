@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Adds `is-in` to the element once it scrolls into view. */
-export function useReveal(options = { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }) {
+// threshold 0: show as soon as any part is on screen. (A share like 0.15 never happens for blocks
+// taller than ~6 screens, e.g. long lists on a phone, which then stayed invisible.)
+export function useReveal(options = { threshold: 0, rootMargin: '0px 0px -8% 0px' }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;

@@ -96,11 +96,12 @@
 @media (max-width: 1000px) { .footer__cols { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- SOS dock ---------- */
-.sos { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.sos { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; } /* only the button and the open sheet take taps: the closed sheet still fills this box */
+.sos__btn, .sos.is-open .sos__sheet { pointer-events: auto; }
 .sos__btn { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px 0 18px; border-radius: 999px; background: var(--signal); color: #fff; font-family: var(--f-mono); font-size: 13px; letter-spacing: .08em; box-shadow: 0 10px 30px -10px rgba(229,72,45,.7); }
 .sos__btn .pulse { background: #fff; } .sos__btn .pulse::after { border-color: #fff; }
-.sos__sheet { width: min(380px, calc(100vw - 40px)); background: var(--paper); border: 1px solid var(--ink); padding: 20px; transform-origin: bottom right; transform: scale(.94) translateY(10px); opacity: 0; pointer-events: none; transition: all .45s var(--ease); box-shadow: 0 30px 60px -30px rgba(18,32,26,.5); }
-.sos.is-open .sos__sheet { transform: none; opacity: 1; pointer-events: auto; }
+.sos__sheet { width: min(380px, calc(100vw - 40px)); background: var(--paper); border: 1px solid var(--ink); padding: 20px; transform-origin: bottom right; transform: scale(.94) translateY(10px); opacity: 0; pointer-events: none; transition: all .45s var(--ease); box-shadow: 0 30px 60px -30px rgba(18,32,26,.5); visibility: hidden; }
+.sos.is-open .sos__sheet { transform: none; opacity: 1; pointer-events: auto; visibility: visible; }
 .sos__head { display: flex; justify-content: space-between; margin-bottom: 8px; }
 .sos__sheet li a { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); gap: 12px; }
 .sos__sheet li a:hover .num { color: var(--signal-ink); }
