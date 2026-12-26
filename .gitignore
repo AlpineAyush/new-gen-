@@ -13,3 +13,6 @@ dist
 Thumbs.db
 *.log
 .design-backup/
+
+# Vercel CLI link (project id) and its token file
+.vercel
