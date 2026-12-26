@@ -144,6 +144,10 @@ On the "Which doctor?" page, patients describe their problem by voice or text (E
 - Address, front-desk phone, email and map query are in `HOSPITAL` in `src/data/site.js`.
 - Accreditation line in the footer (NABH/NABL): keep it only if it is true.
 
+## Going live
+
+Vercel (pages) + Render (API server), both free. Step-by-step: [DEPLOY.md](DEPLOY.md). Setup files: `vercel.json`, `render.yaml`.
+
 ## Project status
 
 - **Phase 1 (frontend):** done.

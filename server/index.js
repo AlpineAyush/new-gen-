@@ -21,7 +21,34 @@ import { guideRoutes } from './guide.js';
 import { onBooked, onCancelled, notifyMode, startNotifier } from './notify.js';
 import { SLOT_TIMES, BOOKING_DAYS, DAY_KEYS } from '../src/data/slots.js';
 
-const PORT = Number(process.env.AUTH_PORT || 8787);
+const PORT = Number(process.env.PORT || process.env.AUTH_PORT || 8787); // hosts like Render set PORT
+
+// The website's address(es) when it is on another domain than this server (e.g. Vercel → Render).
+// Comma-separated, exact: ALLOWED_ORIGINS=https://alpine-hospital.vercel.app,https://www.example.com
+const ORIGINS = new Set((process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean));
+function corsHeaders(origin) {
+  if (!origin || !ORIGINS.has(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin, Vary: 'Origin',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE',
+    'Access-Control-Expose-Headers': 'Content-Disposition',
+    'Access-Control-Max-Age': '600',
+  };
+}
+
+// The visitor's address, for the spam limits. Only with TRUST_PROXY=1 (behind Render, Railway, nginx…).
+// The left end of X-Forwarded-For is whatever the visitor sent, so it can be faked; the host's own proxy
+// adds the real address. Order: Cloudflare's header (Render's edge sets it), then the right end of X-Forwarded-For.
+function clientIp(req) {
+  const direct = req.socket.remoteAddress || '';
+  if (process.env.TRUST_PROXY !== '1') return direct;
+  const h = req.headers;
+  const cf = String(h['cf-connecting-ip'] || h['true-client-ip'] || '').trim();
+  if (cf) return cf;
+  const xff = String(h['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return xff.at(-1) || direct;
+}
 const DIOTP = 'https://api-diotp.diorbit.com/v1';
 const KEY = process.env.OTP_API_KEY || '';
 const GOOGLE_CLIENT_ID = process.env.VITE_GOOGLE_CLIENT_ID || '';
@@ -385,8 +412,9 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const path = url.pathname.replace(/^\/api/, '');
   // nosniff / no framing / no referrer on every API reply
-  const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' };
+  const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', ...corsHeaders(req.headers.origin) };
   const send = (status, obj, extra = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SECURITY, ...extra }); res.end(JSON.stringify(obj)); };
+  if (req.method === 'OPTIONS') { res.writeHead(204, SECURITY); return res.end(); } // browser's pre-check before a cross-site call
   let route; let params = {};
   for (const r of table) {
     const m = r.method === req.method && path.match(r.re);
@@ -408,8 +436,7 @@ createServer(async (req, res) => {
     const buf = Buffer.concat(chunks);
     const body = route.raw ? buf : buf.length ? JSON.parse(buf.toString('utf8')) : {};
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    // Behind a proxy (Render, Railway, nginx) set TRUST_PROXY=1 so limits use the real visitor IP; otherwise the header could be faked.
-    const ip = String((process.env.TRUST_PROXY === '1' && req.headers['x-forwarded-for']) || req.socket.remoteAddress || '').split(',')[0].trim();
+    const ip = clientIp(req);
     const out = await route.fn(body, token, url.searchParams, params, { ip });
     if (out instanceof FileReply) {
       res.writeHead(200, {
@@ -426,6 +453,7 @@ createServer(async (req, res) => {
     send(known ? e.status : 500, { code: e.code || 'server_error', message: known ? e.message : 'Something went wrong. Please try again.' });
   }
 }).listen(PORT, () => {
+  console.log(`Website origins allowed: ${ORIGINS.size ? [...ORIGINS].join(', ') : 'same site only'}`);
   console.log(`API server on http://localhost:${PORT}  (OTP key: ${KEY ? 'loaded' : 'MISSING'}, Google: ${GOOGLE_CLIENT_ID ? 'on' : 'off'}, database: ${DB_READY ? 'connected' : 'MISSING'})`);
   if (DB_READY) { startNotifier(); housekeeping(); setInterval(housekeeping, 3600e3); }
 });

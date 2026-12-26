@@ -1,0 +1,30 @@
+# Render Blueprint: the API server (server/index.js).
+# Render dashboard → New → Blueprint → pick this GitHub repo. Render asks for each "sync: false" value:
+# paste them from your .env there (never into GitHub).
+services:
+  - type: web
+    name: alpine-hospital-api
+    runtime: node
+    plan: free
+    region: singapore          # closest Render region to the Supabase database (Mumbai)
+    branch: main
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRUST_PROXY       # spam limits use the visitor's real address behind Render's proxy
+        value: "1"
+      - key: CAPTCHA_SECRET    # Render makes a long random value
+        generateValue: true
+      - key: ALLOWED_ORIGINS   # the Vercel address, e.g. https://alpine-hospital.vercel.app
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: OTP_API_KEY
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID   # same value as on Vercel; the server checks Google sign-ins against it
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

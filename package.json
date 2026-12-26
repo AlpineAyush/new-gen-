@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "node --watch server/index.js",
+    "start": "node server/index.js",
     "create-admin": "node server/create-admin.mjs",
     "test": "node --test --test-concurrency=1 tests/",
     "test:load": "node tests/load.mjs"
@@ -24,5 +25,8 @@
     "@vitejs/plugin-react": "^6.4.0",
     "shadcn": "^4.24.1",
     "vite": "^8.4.5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

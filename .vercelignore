@@ -1,0 +1,12 @@
+# never upload these to Vercel (keys and private files)
+.env
+.env.*
+!.env.example
+*.local.txt
+*.local.json
+.design-backup/
+.claude/
+server/
+supabase/
+tests/
+scripts/
