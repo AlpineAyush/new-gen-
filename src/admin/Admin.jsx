@@ -5,6 +5,7 @@ import { useStore } from '../lib/store.js';
 import { syncLiveStatus } from '../lib/liveSync.js';
 import { Portrait, OtpInput } from '../components/ui.jsx';
 import { seedDemoData, clearDemoData } from './seed.js';
+import { FEEDBACK_TOPICS, topicOf } from '../data/feedback.js';
 import { LIVE, staffApi, staffLogin, loadStaff, storeStaff, uploadReportFile, uploadDoctorPhoto } from './api.js';
 import './admin.css';
 
@@ -17,7 +18,7 @@ import './admin.css';
 
 // Settings holds "change password" for everyone in LIVE mode; staff accounts are admin-only.
 const ROLES = {
-  admin: { label: 'Administrator', tabs: ['dashboard', 'appointments', 'requests', 'doctors', 'live', 'reports', ...(LIVE ? ['messages'] : []), 'settings'] },
+  admin: { label: 'Administrator', tabs: ['dashboard', 'appointments', 'requests', 'feedback', 'doctors', 'live', 'reports', ...(LIVE ? ['messages'] : []), 'settings'] },
   reception: { label: 'Front desk', tabs: ['dashboard', 'appointments', 'requests', 'live', ...(LIVE ? ['messages', 'settings'] : [])] },
   doctor: { label: 'Doctor', tabs: ['dashboard', 'appointments', ...(LIVE ? ['settings'] : [])] },
   lab: { label: 'Lab & blood bank', tabs: ['dashboard', 'reports', 'live', ...(LIVE ? ['settings'] : [])] },
@@ -30,10 +31,11 @@ const useData = () => useContext(DataCtx);
 function useAdminData(staff, onExpired) {
   const [demoAppts, setDemoAppts] = useStore('appointments', []);
   const [demoReqs, setDemoReqs] = useStore('requests', []);
+  const [demoFb, setDemoFb] = useStore('feedback', []);
   const [beds, setBeds] = useStore('beds', DEFAULT_BEDS);       // LIVE: filled by syncLiveStatus()
   const [ops, setOpsStore] = useStore('ops', DEFAULT_OPS);
   const [blood, setBloodStore] = useStore('bloodStock', BLOOD_STOCK);
-  const [live, setLive] = useState({ appts: [], reqs: [], loaded: !LIVE, error: '' });
+  const [live, setLive] = useState({ appts: [], reqs: [], fb: [], loaded: !LIVE, error: '' });
   const role = staff?.role;
 
   const fail = useCallback((e) => { if (e?.status === 401) onExpired(); else window.alert(e?.message || 'Something went wrong.'); }, [onExpired]);
@@ -41,12 +43,13 @@ function useAdminData(staff, onExpired) {
   const load = useCallback(async () => {
     if (!LIVE || !staff) return;
     try {
-      const [a, r] = await Promise.all([
+      const [a, r, f] = await Promise.all([
         ['admin', 'reception', 'doctor'].includes(role) ? staffApi('GET', '/appointments') : { appointments: [] },
         ['admin', 'reception'].includes(role) ? staffApi('GET', '/requests') : { requests: [] },
+        role === 'admin' ? staffApi('GET', '/feedback') : { feedback: [] },
         syncLiveStatus(),
       ]);
-      setLive({ appts: a.appointments, reqs: r.requests, loaded: true, error: '' });
+      setLive({ appts: a.appointments, reqs: r.requests, fb: f.feedback, loaded: true, error: '' });
     } catch (e) {
       if (e.status === 401) onExpired();
       else setLive((l) => ({ ...l, loaded: true, error: e.message }));
@@ -68,6 +71,7 @@ function useAdminData(staff, onExpired) {
   return {
     appts: LIVE ? live.appts : demoAppts,
     reqs: LIVE ? live.reqs : demoReqs,
+    fb: LIVE ? live.fb : demoFb,
     beds, ops, blood, loaded: live.loaded, error: live.error, reload: load,
     setApptStatus: (id, s) => (LIVE
       ? act(() => staffApi('POST', `/appointments/${encodeURIComponent(id)}/status`, { status: s }))
@@ -75,6 +79,9 @@ function useAdminData(staff, onExpired) {
     setReqStatus: (id, s) => (LIVE
       ? act(() => staffApi('PATCH', `/requests/${encodeURIComponent(id)}`, { status: s }))
       : setDemoReqs((all) => all.map((r) => (r.id === id ? { ...r, status: s } : r)))),
+    updateFeedback: (id, patch) => (LIVE
+      ? act(() => staffApi('PATCH', `/feedback/${encodeURIComponent(id)}`, patch))
+      : setDemoFb((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)))),
     setBed: (name, free) => { setBeds(beds.map((b) => (b.name === name ? { ...b, free } : b))); if (LIVE) quiet(() => staffApi('PATCH', '/beds', { ward: name, free })); },
     setOps: (patch) => { setOpsStore({ ...ops, ...patch }); if (LIVE) quiet(() => staffApi('PATCH', '/ops', patch)); },
     setBlood: (group, units) => { setBloodStore(blood.map((b) => (b.group === group ? { ...b, units } : b))); if (LIVE) quiet(() => staffApi('PATCH', '/blood', { group, units })); },
@@ -86,10 +93,10 @@ function useAdminData(staff, onExpired) {
   };
 }
 const TABS = {
-  dashboard: ['Dashboard', '▦'], appointments: ['Appointments', '◷'], requests: ['Requests', '✉'],
+  dashboard: ['Dashboard', '▦'], appointments: ['Appointments', '◷'], requests: ['Requests', '✉'], feedback: ['Feedback', '★'],
   doctors: ['Doctors', '✚'], live: ['Live status', '◉'], reports: ['Lab reports', '▤'], messages: ['Messages', '✆'], settings: ['Settings', '⚙'],
 };
-const STATUS_TONE = { sent: 'ok', queued: 'new', sending: 'warn', failed: 'off', cancelled: 'off', not_sent: 'warn', New: 'new', Booked: 'new', 'In progress': 'warn', Arrived: 'warn', Done: 'ok', Completed: 'ok', Cancelled: 'off', 'No show': 'off', Ready: 'ok', Processing: 'warn', Active: 'ok', Off: 'off' };
+const STATUS_TONE = { Resolved: 'ok', sent: 'ok', queued: 'new', sending: 'warn', failed: 'off', cancelled: 'off', not_sent: 'warn', New: 'new', Booked: 'new', 'In progress': 'warn', Arrived: 'warn', Done: 'ok', Completed: 'ok', Cancelled: 'off', 'No show': 'off', Ready: 'ok', Processing: 'warn', Active: 'ok', Off: 'off' };
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const ago = (iso) => {
@@ -352,6 +359,81 @@ function Requests() {
           );
         })}
         {!list.length && <p className="aempty">Inbox clear.</p>}
+      </div>
+    </>
+  );
+}
+
+/* ================= feedback ================= */
+function FbStars({ n }) {
+  if (!n) return <span className="amuted">No rating</span>;
+  return <span className="afb__stars" aria-label={`${n} of 5 stars`}>{'★★★★★'.slice(0, n)}<i>{'★★★★★'.slice(n)}</i></span>;
+}
+function FbCard({ x, onUpdate }) {
+  const [note, setNote] = useState(x.note ?? '');
+  const t = topicOf(x.topic);
+  const set = (status) => onUpdate(x.id, { status });
+  return (
+    <article className={`acard areq afb ${x.serious && x.status !== 'Resolved' ? 'is-serious' : ''}`}>
+      <div className="areq__h">
+        <b>{t?.label ?? x.topicLabel ?? x.topic}{x.serious && <span className="afb__flag">Serious</span>}</b>
+        <Pill s={x.status} />
+      </div>
+      <FbStars n={x.rating} />
+      <p className="afb__msg">{x.message}</p>
+      <dl>
+        {x.about && <div><dt>About</dt><dd>{x.about}</dd></div>}
+        {x.visitDate && <div><dt>Visit date</dt><dd>{fmtDate(x.visitDate)}</dd></div>}
+        <div><dt>From</dt><dd>{x.anonymous ? 'Anonymous' : [x.name, x.phone].filter(Boolean).join(' · ') || 'No name given'}{x.wantsReply && <span className="afb__reply">Wants a call back</span>}</dd></div>
+        {x.page && <div><dt>Sent from</dt><dd className="amuted">{x.page}</dd></div>}
+      </dl>
+      <label className="afb__note">
+        <span>Staff note (only staff see this)</span>
+        <textarea className="ainput" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was done, who called back…" />
+      </label>
+      <div className="areq__f">
+        <span className="amuted">{x.id} · {ago(x.at)}</span>
+        <span className="aact">
+          {note !== (x.note ?? '') && <button className="abtn abtn--sm abtn--ghost" onClick={() => onUpdate(x.id, { note })}>Save note</button>}
+          {x.phone && !x.anonymous && <a className="abtn abtn--sm abtn--ghost" href={`tel:${x.phone}`}>Call</a>}
+          {x.status === 'New' && <button className="abtn abtn--sm" onClick={() => set('In progress')}>Take it</button>}
+          {x.status !== 'Resolved' && <button className="abtn abtn--sm" onClick={() => set('Resolved')}>Resolve</button>}
+          {x.status === 'Resolved' && <button className="abtn abtn--sm abtn--ghost" onClick={() => set('New')}>Reopen</button>}
+        </span>
+      </div>
+    </article>
+  );
+}
+function Feedback() {
+  const { fb, updateFeedback } = useData();
+  const [status, setStatus] = useState('open');
+  const [topic, setTopic] = useState('all');
+  const rated = fb.filter((x) => x.rating);
+  const avg = rated.length ? (rated.reduce((s, x) => s + x.rating, 0) / rated.length).toFixed(1) : '–';
+  const month = fb.filter((x) => new Date(x.at) > new Date(Date.now() - 30 * 864e5)).length;
+  const seriousOpen = fb.filter((x) => x.serious && x.status !== 'Resolved').length;
+  const list = fb
+    .filter((x) => (topic === 'all' || x.topic === topic) && (status === 'all' || (status === 'open' ? x.status !== 'Resolved' : x.status === 'Resolved')))
+    .sort((a, b) => (b.serious && b.status !== 'Resolved') - (a.serious && a.status !== 'Resolved') || new Date(b.at) - new Date(a.at));
+  return (
+    <>
+      <header className="ahead"><div><h1>Feedback</h1><p className="amuted">What patients and visitors send with the Feedback button on the website. Only administrators see this page. Serious reports (misbehaviour, safety) come first.</p></div></header>
+      <div className="akpis">
+        <div className="akpi"><span>Average rating</span><b>{avg}<i> / 5</i></b><small>{rated.length} rated</small></div>
+        <div className="akpi"><span>Last 30 days</span><b>{month}</b><small>{fb.length} in total</small></div>
+        <div className="akpi"><span>Open</span><b>{fb.filter((x) => x.status !== 'Resolved').length}</b><small>{fb.filter((x) => x.wantsReply && x.status !== 'Resolved').length} want a call back</small></div>
+        <div className={`akpi ${seriousOpen ? 'akpi--alert' : ''}`}><span>Serious, open</span><b>{seriousOpen}</b><small>misbehaviour, safety</small></div>
+      </div>
+      <div className="afilters">
+        <div className="aseg">{[['open', 'Open'], ['all', 'All'], ['done', 'Resolved']].map(([k, l]) => <button key={k} aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>)}</div>
+        <select className="ainput" value={topic} onChange={(e) => setTopic(e.target.value)}>
+          <option value="all">All topics ({fb.length})</option>
+          {FEEDBACK_TOPICS.map((tp) => <option key={tp.key} value={tp.key}>{tp.label} ({fb.filter((x) => x.topic === tp.key).length})</option>)}
+        </select>
+      </div>
+      <div className="areqs">
+        {list.map((x) => <FbCard key={x.id + (x.note ?? '')} x={x} onUpdate={updateFeedback} />)}
+        {!list.length && <p className="aempty">{fb.length ? 'Nothing here.' : 'No feedback yet. It appears here as soon as someone uses the Feedback button on the website.'}</p>}
       </div>
     </>
   );
@@ -902,6 +984,7 @@ export default function Admin() {
   if (!staff) return <StaffLogin onIn={setStaff} />;
   const tabs = ROLES[staff.role].tabs;
   const newCount = data.reqs.filter((r) => r.status === 'New').length;
+  const newFb = data.fb.filter((x) => x.status === 'New').length;
   const logout = () => { if (LIVE) staffApi('POST', '/logout', {}).catch(() => {}); storeStaff(null); setStaff(null); nav('/admin'); };
   const passwordChanged = () => { const s = { ...staff, mustChange: false }; storeStaff(s); setStaff(s); };
   const page = (k, el) => (tabs.includes(k) ? el : <Navigate to="/admin" replace />);
@@ -914,7 +997,7 @@ export default function Admin() {
         <nav onClick={() => setMenu(false)}>
           {tabs.map((k) => (
             <NavLink key={k} to={k === 'dashboard' ? '/admin' : `/admin/${k}`} end className="aside__a">
-              <i aria-hidden="true">{TABS[k][1]}</i>{TABS[k][0]}{k === 'requests' && newCount > 0 && <em>{newCount}</em>}
+              <i aria-hidden="true">{TABS[k][1]}</i>{TABS[k][0]}{k === 'requests' && newCount > 0 && <em>{newCount}</em>}{k === 'feedback' && newFb > 0 && <em>{newFb}</em>}
             </NavLink>
           ))}
         </nav>
@@ -933,6 +1016,7 @@ export default function Admin() {
           <Route index element={<Dashboard staff={staff} />} />
           <Route path="appointments" element={page('appointments', <Appointments staff={staff} />)} />
           <Route path="requests" element={page('requests', <Requests />)} />
+          <Route path="feedback" element={page('feedback', <Feedback />)} />
           <Route path="doctors" element={page('doctors', <Doctors />)} />
           <Route path="live" element={page('live', <Live staff={staff} />)} />
           <Route path="reports" element={page('reports', <Reports />)} />

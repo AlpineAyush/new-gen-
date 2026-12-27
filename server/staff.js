@@ -6,6 +6,7 @@
 import { db, DbError, storage } from './db.js';
 import { ApiError, sha256, clean, istNow, addDays, newToken, isToken, audit, hashPassword, checkPassword, tempPassword, passwordProblem, limiter } from './util.js';
 import { onCancelled, onRequest, notifyMode, TEMPLATE_LABELS, kickNow } from './notify.js';
+import { topicOf } from '../src/data/feedback.js';
 
 const STAFF_SESSION_HOURS = 12;
 const MAX_FAILS = 5;
@@ -46,6 +47,12 @@ function toAppt(a) {
   };
 }
 const toReq = (r) => ({ id: r.code, type: r.type, data: r.data ?? {}, status: REQ_STATUS[r.status] ?? r.status, priority: r.priority, at: r.created_at });
+const FB_STATUS = { new: 'New', in_progress: 'In progress', resolved: 'Resolved' };
+const toFeedback = (f) => ({
+  id: f.code, topic: f.category, topicLabel: topicOf(f.category)?.label ?? f.category, rating: f.rating, message: f.message,
+  about: f.about, visitDate: f.visit_date, anonymous: f.anonymous, name: f.name, phone: f.phone, wantsReply: f.wants_reply,
+  serious: f.serious, page: f.page, status: FB_STATUS[f.status] ?? f.status, note: f.staff_note ?? '', at: f.created_at, updated: f.updated_at,
+});
 
 /** What the website shows about a doctor. Empty database fields are left out, so the built-in text stays. */
 function toPublicDoctor(d) {
@@ -111,6 +118,37 @@ export const publicRoutes = {
     });
     onRequest(row);
     return { id: row.code, status: 'New', at: row.created_at };
+  },
+
+  // Floating Feedback button. Can be anonymous; a phone number is only kept when given.
+  'POST /feedback': async (b, _t, _q, _p, ctx) => {
+    formLimit(ctx.ip);
+    const bad = (m) => { throw new ApiError(422, 'bad_request', m); };
+    if (b.website) return { id: 'FB' + newToken().slice(0, 8).toUpperCase() }; // hidden field only bots fill in
+    const topic = topicOf(String(b.topic ?? ''));
+    if (!topic) bad('Please choose what your feedback is about.');
+    const message = clean(b.message, 2000) ?? '';
+    if (message.length < 10) bad('Please write a little more (at least 10 characters).');
+    const rating = b.rating == null || b.rating === '' ? null : Number(b.rating);
+    if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= 5)) bad('Rating must be 1 to 5 stars.');
+    let visit = null;
+    if (b.visitDate) {
+      visit = String(b.visitDate);
+      const d = new Date(visit + 'T00:00:00Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(visit) || Number.isNaN(+d) || d > new Date(Date.now() + 864e5) || d < new Date(Date.now() - 2 * 365 * 864e5)) bad('Please pick a visit date in the last two years.');
+    }
+    const anonymous = !!b.anonymous;
+    const phone = anonymous ? '' : String(b.phone ?? '').replace(/\D/g, '');
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) bad('Enter a valid 10-digit mobile number, or leave it empty.');
+    const name = anonymous ? '' : (clean(b.name, 100) ?? '');
+    if ((phone || name) && b.consent !== true) bad('Please tick the consent box so we can keep your contact details.');
+    const wantsReply = !anonymous && !!b.wantsReply;
+    if (wantsReply && !phone) bad('Add your mobile number so we can reply.');
+    const row = await db.insert('feedback', {
+      category: topic.key, rating, message, about: clean(b.about, 120) || null, visit_date: visit, anonymous,
+      name: name || null, phone: phone || null, wants_reply: wantsReply, serious: !!topic.serious, page: clean(b.page, 120) || null,
+    });
+    return { id: row.code };
   },
 };
 
@@ -207,6 +245,25 @@ export const staffRoutes = {
     if (!rows.length) throw new ApiError(404, 'not_found', 'Request not found.');
     log(s, `request.${next}`, 'service_request', code, {});
     return { request: toReq(rows[0]) };
+  },
+
+  /* ----- feedback (administrators only: it can be about any staff member) ----- */
+  'GET /staff/feedback': async (_b, token) => {
+    await requireStaff(token, ['admin']);
+    const rows = await db.select('feedback', {}, { order: 'created_at.desc', limit: 500 });
+    return { feedback: rows.map(toFeedback) };
+  },
+
+  'PATCH /staff/feedback/:code': async (b, token, _q, { code }) => {
+    const s = await requireStaff(token, ['admin']);
+    const patch = {};
+    if ('status' in b) { const st = fromLabel(FB_STATUS, b.status); if (!st) throw new ApiError(422, 'bad_status', 'Unknown status.'); patch.status = st; patch.handled_by = s.id; }
+    if ('note' in b) patch.staff_note = clean(b.note, 1000) || null;
+    if (!Object.keys(patch).length) throw new ApiError(422, 'bad_request', 'Nothing to change.');
+    const rows = await db.update('feedback', { code: `eq.${code}` }, patch);
+    if (!rows.length) throw new ApiError(404, 'not_found', 'Feedback not found.');
+    log(s, 'feedback.updated', 'feedback', code, { fields: Object.keys(patch) });
+    return { feedback: toFeedback(rows[0]) };
   },
 
   /* ----- patient messages (outbox log) ----- */

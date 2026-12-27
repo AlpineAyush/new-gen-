@@ -9,6 +9,23 @@ import { createContext, useContext, useEffect, useState } from 'react';
 // ------------------------------------------------------------------
 
 const HI = {
+  // feedback panel
+  'Feedback': 'फ़ीडबैक', 'Close': 'बंद करें', 'How did': 'हमारी सेवा', 'we do?': 'कैसी रही?',
+  'Praise, a complaint or an idea: it goes straight to the hospital administration. You can stay anonymous.': 'तारीफ़, शिकायत या सुझाव: यह सीधे अस्पताल प्रशासन तक जाता है। आप अपना नाम छिपा सकते हैं।',
+  'Your overall experience': 'आपका कुल अनुभव', 'optional': 'वैकल्पिक', 'Rating': 'रेटिंग',
+  'Very poor': 'बहुत खराब', 'Poor': 'खराब', 'Okay': 'ठीक', 'Good': 'अच्छा', 'Excellent': 'बहुत अच्छा',
+  'What is it about?': 'यह किस बारे में है?', 'Choose what your feedback is about': 'चुनें कि आपकी राय किस बारे में है',
+  'We take this very seriously.': 'हम इसे बहुत गंभीरता से लेते हैं।', 'Only the hospital administrator sees this report.': 'यह रिपोर्ट केवल अस्पताल प्रशासक देखते हैं।',
+  'If someone is in danger right now, call': 'अगर किसी को अभी खतरा है, तो कॉल करें', 'or our emergency line': 'या हमारी इमरजेंसी लाइन',
+  'Which doctor?': 'कौन से डॉक्टर?', 'I don’t know / prefer not to say': 'पता नहीं / बताना नहीं चाहते',
+  'Who was it, or which ward or department?': 'कौन थे, या कौन सा वार्ड या विभाग?', 'e.g. night nurse, Ward 3, billing counter': 'जैसे रात की नर्स, वार्ड 3, बिलिंग काउंटर',
+  'Tell us what happened': 'बताइए क्या हुआ', 'Who helped you, and how?': 'किसने आपकी मदद की, और कैसे?', 'What happened, where, and roughly when?': 'क्या हुआ, कहाँ, और लगभग कब?',
+  'Please write a little more (at least 10 characters)': 'थोड़ा और लिखें (कम से कम 10 अक्षर)', 'Date of visit': 'विज़िट की तारीख',
+  'Send anonymously': 'बिना नाम के भेजें', 'We won’t know who you are, so we can’t reply.': 'हमें पता नहीं चलेगा कि आप कौन हैं, इसलिए हम जवाब नहीं दे पाएंगे।',
+  'Your name': 'आपका नाम', 'Please call me about this': 'इस बारे में मुझे कॉल करें', 'Add your mobile number so we can reply': 'जवाब के लिए अपना मोबाइल नंबर जोड़ें',
+  'Send feedback': 'फ़ीडबैक भेजें', 'Thank you for telling us.': 'हमें बताने के लिए धन्यवाद।', 'Your reference is': 'आपका रेफ़रेंस नंबर है',
+  'Our patient relations team will call you within 2 working days.': 'हमारी टीम 2 कार्य दिवसों में आपको कॉल करेगी।',
+  'Every message is read by the hospital administration.': 'हर संदेश अस्पताल प्रशासन पढ़ता है।',
   // home: quick booking card
   'Quick booking': 'जल्दी बुकिंग', 'Next slot': 'अगला स्लॉट', 'Who is the visit for?': 'विज़िट किसके लिए है?', 'Speciality': 'विभाग',
   'Not sure yet': 'अभी पता नहीं', 'Visit type': 'विज़िट का तरीका', 'At hospital': 'अस्पताल में', 'Video call': 'वीडियो कॉल', 'Find slots': 'स्लॉट देखें',

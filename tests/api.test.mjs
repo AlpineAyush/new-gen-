@@ -76,6 +76,7 @@ after(async () => {
   await del('appointments', { reason: `eq.${TAG}` });
   if (made.patients.length) await del('appointments', { patient_id: `in.(${made.patients.join(',')})` });
   await del('service_requests', { name: `like.${TAG}*` });
+  await del('feedback', { message: `like.${TAG}*` });
   await del('notifications', { created_at: `gte.${STARTED}` });
   if (made.patients.length) await del('patients', { id: `in.(${made.patients.join(',')})` });
   if (made.staff.length) await del('staff', { id: `in.(${made.staff.join(',')})` });
@@ -242,6 +243,37 @@ test('website forms (call-back requests)', async (t) => {
   const mine = JSON.stringify(list.data);
   assert.ok(mine.includes(`${TAG} R`), 'front desk sees the request');
   assert.ok(!mine.includes('x'.repeat(2100)), 'very long fields are cut short');
+});
+
+test('feedback: checks, anonymous, serious, admin only', async (t) => {
+  const send = (b) => call('POST', '/feedback', { topic: 'cleanliness', message: `${TAG} washrooms on floor 2 need cleaning`, ...b });
+  const first = await send({ topic: 'nonsense' });
+  if (first.status === 429) return t.skip(LIMITED);
+  assert.equal(first.status, 422, 'unknown topic refused');
+  assert.equal((await send({ message: 'too short' })).status, 422, 'under 10 characters refused');
+  const anon = await send({ anonymous: true, name: 'Should Vanish', phone: '6000000934', rating: 2 });
+  assert.equal(anon.status, 200, anon.data.message);
+  assert.match(anon.data.id, /^FB[0-9A-F]{8}$/);
+  assert.equal((await send({ name: `${TAG} N`, phone: '6000000935' })).status, 422, 'contact details need consent');
+  const serious = await call('POST', '/feedback', { topic: 'mistreatment', message: `${TAG} a ward attendant shouted at my mother`, about: 'Ward 3', name: `${TAG} N`, phone: '6000000935', wantsReply: true, consent: true, rating: 1 });
+  assert.equal(serious.status, 200, serious.data.message);
+
+  assert.equal((await call('GET', '/staff/feedback', undefined, ctx.desk.token)).status, 403, 'front desk cannot read feedback');
+  const list = await call('GET', '/staff/feedback', undefined, ctx.admin.token);
+  assert.equal(list.status, 200);
+  const a = list.data.feedback.find((x) => x.id === anon.data.id);
+  const s = list.data.feedback.find((x) => x.id === serious.data.id);
+  assert.ok(a && s, 'administrator sees both');
+  assert.equal(a.anonymous, true);
+  assert.equal(a.phone, null, 'anonymous feedback keeps no phone');
+  assert.equal(a.name, null, 'anonymous feedback keeps no name');
+  assert.equal(s.serious, true, 'misbehaviour is marked serious');
+  assert.equal(s.wantsReply, true);
+  const upd = await call('PATCH', `/staff/feedback/${s.id}`, { status: 'Resolved', note: 'Called back, apologised' }, ctx.admin.token);
+  assert.equal(upd.status, 200, upd.data.message);
+  assert.equal(upd.data.feedback.status, 'Resolved');
+  assert.equal(upd.data.feedback.note, 'Called back, apologised');
+  assert.equal((await call('PATCH', `/staff/feedback/${s.id}`, { status: 'Resolved' }, ctx.desk.token)).status, 403);
 });
 
 /* ----------------------------------------------------------------- reports */

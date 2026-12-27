@@ -57,3 +57,11 @@ export async function addRequest(type, data) {
 export function addAppointment(appt) {
   setStore('appointments', [{ ...appt, status: 'Booked', at: new Date().toISOString() }, ...getStore('appointments', [])]);
 }
+
+/** Floating Feedback button. Database with the API server; this browser in demo mode. */
+export async function addFeedback(fb) {
+  if (!DEMO) return request('POST', '/feedback', fb);
+  const row = { id: newId('FB'), ...fb, status: 'New', at: new Date().toISOString() };
+  setStore('feedback', [row, ...getStore('feedback', [])]);
+  return row;
+}

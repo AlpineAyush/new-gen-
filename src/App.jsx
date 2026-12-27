@@ -6,6 +6,7 @@ import Footer from './components/Footer.jsx';
 import EmergencyDock from './components/EmergencyDock.jsx';
 import WhatsAppHelp from './components/WhatsAppHelp.jsx';
 import CallbackDrawer from './components/CallbackDrawer.jsx';
+import FeedbackHost from './components/FeedbackHost.jsx';
 
 import Home from './pages/Home.jsx';
 import Emergency from './pages/Emergency.jsx';
@@ -132,6 +133,7 @@ export default function App() {
       <EmergencyDock />
       <WhatsAppHelp />
       <CallbackDrawer />
+      <FeedbackHost />
     </>
   );
 }
