@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import HeroSlides from '../components/HeroSlides.jsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { SERVICES, DEPARTMENTS, DOCTORS, STATS, EMERGENCY, PACKAGES, PHOTOS, img, deptName } from '../data/site.js';
 import { Arrow, Btn, Reveal, SplitHeading, Counter, Portrait, Photo } from '../components/ui.jsx';
@@ -77,7 +78,7 @@ export default function Home() {
             </Reveal>
           </div>
           <div className="hero2__visual">
-            <Photo id={PHOTOS.heroConsult} alt="Doctor talking with a patient on the ward" ratio="1 / 1" sizes="(max-width: 960px) 100vw, 45vw" eager />
+            <HeroSlides />
             <div className="float float--a"><span className="float__dot" aria-hidden="true" />Next OPD slot <b>10:20 today</b></div>
             <div className="float float--b"><b>120+</b> specialists · 8 departments</div>
             <a href={`tel:${EMERGENCY[0].phone}`} className="float float--c">24×7 emergency <b className="num">{EMERGENCY[0].phone}</b></a>

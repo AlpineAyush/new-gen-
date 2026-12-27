@@ -17,6 +17,15 @@ export const PHOTOS = {
   surgeons: 'photo-1504813184591-01572f98c85f',
 };
 
+// Home page hero slideshow (changes every 2 s). The first one shows before the page script loads.
+export const HERO_SLIDES = [
+  { id: PHOTOS.heroConsult, alt: 'Doctor talking with a patient on the ward' },
+  { id: 'photo-1584516150909-c43483ee7932', alt: 'Doctor visiting a smiling patient in her hospital bed' },
+  { id: 'photo-1758691462863-9e1b8a863140', alt: 'Doctor explaining treatment to a patient across the desk' },
+  { id: 'photo-1765896387398-1e1ae8d2eb85', alt: 'Nurse sharing a laugh with an elderly patient' },
+  { id: 'photo-1758691463203-cce9d415b2b5', alt: 'Two doctors reviewing a patient file on a tablet' },
+];
+
 export const HOSPITAL = {
   name: 'Alpine Hospital',
   city: 'Dehradun',
