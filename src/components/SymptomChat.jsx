@@ -18,7 +18,7 @@ const T = {
     agree: 'I understand. My words are sent to an AI service to get an answer, and are not saved by the hospital.',
     start: 'Start', placeholder: 'e.g. My knee hurts when I climb stairs', send: 'Send', listen: 'Speak', stop: 'Stop',
     listening: 'Listening… speak now', read: 'Read answers aloud', restart: 'Start over', thinking: 'Thinking…',
-    suggest: 'We suggest', possible: 'Often linked to', care: 'Meanwhile', doctors: 'Doctors you can book', book: 'Book appointment',
+    suggest: 'We suggest', possible: 'Often linked to', care: 'Meanwhile', doctors: 'Doctors you can book', book: 'Book appointment', checked: 'Checked live for you',
     urg: { emergency: 'Emergency: call now', today: 'See a doctor today', soon: 'See a doctor in the next few days', routine: 'Book a regular visit' },
     disclaimer: 'Possible reasons are not a diagnosis. Only a doctor who examines you can say what it is.',
     call: 'Call', allNumbers: 'All emergency numbers', helpline: 'Mental health helpline (free, 24×7)',
@@ -33,7 +33,7 @@ const T = {
     agree: 'मैं समझता/समझती हूं। जवाब पाने के लिए मेरी बातें एक AI सेवा को भेजी जाती हैं, और अस्पताल इन्हें सेव नहीं करता।',
     start: 'शुरू करें', placeholder: 'जैसे: सीढ़ियां चढ़ते समय घुटने में दर्द होता है', send: 'भेजें', listen: 'बोलें', stop: 'रोकें',
     listening: 'सुन रहे हैं… अब बोलिए', read: 'जवाब सुनाएं', restart: 'फिर से शुरू करें', thinking: 'सोच रहे हैं…',
-    suggest: 'हमारा सुझाव', possible: 'अक्सर इनसे जुड़ा होता है', care: 'तब तक', doctors: 'डॉक्टर जिनसे मिल सकते हैं', book: 'अपॉइंटमेंट बुक करें',
+    suggest: 'हमारा सुझाव', possible: 'अक्सर इनसे जुड़ा होता है', care: 'तब तक', doctors: 'डॉक्टर जिनसे मिल सकते हैं', book: 'अपॉइंटमेंट बुक करें', checked: 'आपके लिए अभी देखा',
     urg: { emergency: 'इमरजेंसी: अभी कॉल करें', today: 'आज ही डॉक्टर को दिखाएं', soon: 'अगले कुछ दिनों में डॉक्टर को दिखाएं', routine: 'सामान्य अपॉइंटमेंट बुक करें' },
     disclaimer: 'संभावित कारण निदान नहीं हैं। जांच करने वाला डॉक्टर ही बता सकता है कि असल में क्या है।',
     call: 'कॉल करें', allNumbers: 'सभी इमरजेंसी नंबर', helpline: 'मानसिक स्वास्थ्य हेल्पलाइन (मुफ़्त, 24×7)',
@@ -94,7 +94,7 @@ export default function SymptomChat({ lang = 'en', initial = '' }) {
         consent: true,
         messages: next.map((m) => ({ role: m.role, text: m.text })),
       });
-      setMsgs([...next, { role: 'assistant', text: r.answer.reply, answer: r.answer }]);
+      setMsgs([...next, { role: 'assistant', text: r.answer.reply, answer: { ...r.answer, tools: r.tools ?? [], booking: r.booking ?? null } }]);
       if (aloud) speak(r.answer.reply, r.answer.language);
     } catch (e) {
       setMsgs(msgs); setText(words); // give the words back so nothing is lost
@@ -197,6 +197,22 @@ export default function SymptomChat({ lang = 'en', initial = '' }) {
   );
 }
 
+// "Checked live for you" — the live lookups the agent made before answering (server/guide.js tools)
+function Checked({ a, t }) {
+  if (!a.tools?.length) return null;
+  return (
+    <ul className="sc__checked" aria-label={t.checked}>
+      <li className="sc__checked-h">{t.checked}</li>
+      {a.tools.map((x, i) => (
+        <li key={i}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <b>{x.label}</b>{x.detail && <span> · {x.detail}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Answer({ a, t }) {
   if (!a) return null;
   if (a.urgency === 'emergency') {
@@ -210,11 +226,17 @@ function Answer({ a, t }) {
       </div>
     );
   }
-  if (a.stage !== 'advice') return <p className="sc__msg sc__msg--ai">{a.reply}</p>;
+  if (a.stage !== 'advice') return (
+    <div className="sc__msg sc__msg--ai">
+      <p>{a.reply}</p>
+      <Checked a={a} t={t} />
+    </div>
+  );
   const docs = a.departments.flatMap((d) => DOCTORS.filter((x) => x.dept === d && !x.paused).slice(0, 2));
   return (
     <div className="sc__msg sc__msg--ai sc__adv">
       <p>{a.reply}</p>
+      <Checked a={a} t={t} />
       {a.urgency !== 'unknown' && <span className={`sc__urg sc__urg--${a.urgency}`}>{t.urg[a.urgency]}</span>}
       {a.departments.length > 0 && (
         <div><span className="label">{t.suggest}</span><p className="display d-s">{a.departments.map(deptName).join(' · ')}</p></div>
