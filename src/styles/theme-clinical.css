@@ -648,3 +648,18 @@ html[lang="hi"] .split-line { padding: .14em 0 .12em; margin: -.14em 0 -.12em; }
   .dept-index a:hover .dept-index__float { transform: none; }
   .dept-index a:hover h2 { transform: none; }
 }
+
+/* WhatsApp help button: bottom-left on every page (SOS is bottom-right) */
+.wa-help { position: fixed; left: 20px; bottom: 20px; z-index: 59; display: inline-flex; align-items: center; gap: 10px; height: 52px;
+  padding: 0 20px 0 6px; border-radius: 999px; background: #25d366; color: #fff; font-weight: 600; font-size: 14px;
+  box-shadow: 0 10px 30px -10px rgba(18, 140, 70, .65); transition: transform .3s var(--ease), box-shadow .3s var(--ease); }
+.wa-help:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -10px rgba(18, 140, 70, .75); }
+.wa-help:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.wa-help__icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.18); }
+@media (max-width: 600px) {
+  /* phones: a round icon, so it never covers the page */
+  .wa-help { left: 16px; bottom: 20px; width: 52px; padding: 0; justify-content: center; }
+  .wa-help__icon { background: none; }
+  .wa-help__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media print { .wa-help { display: none; } }

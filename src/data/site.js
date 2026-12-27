@@ -22,7 +22,8 @@ export const HOSPITAL = {
   city: 'Dehradun',
   address: 'GMS Road, Dehradun, Uttarakhand 248001',
   phone: '0135 000 0000',
-  whatsapp: '919767438011',
+  whatsapp: '919767438011',      // emergency desk
+  helpWhatsapp: '919762720067',  // help desk: the floating WhatsApp button on every page
   email: 'care@alpinehospital.in',
   mapQuery: 'GMS Road, Dehradun, Uttarakhand',
 };
