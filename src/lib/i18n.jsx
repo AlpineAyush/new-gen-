@@ -9,6 +9,9 @@ import { createContext, useContext, useEffect, useState } from 'react';
 // ------------------------------------------------------------------
 
 const HI = {
+  // home: quick booking card
+  'Quick booking': 'जल्दी बुकिंग', 'Next slot': 'अगला स्लॉट', 'Who is the visit for?': 'विज़िट किसके लिए है?', 'Speciality': 'विभाग',
+  'Not sure yet': 'अभी पता नहीं', 'Visit type': 'विज़िट का तरीका', 'At hospital': 'अस्पताल में', 'Video call': 'वीडियो कॉल', 'Find slots': 'स्लॉट देखें',
   // header / nav
   'Services': 'सेवाएं', 'Treatments': 'उपचार', 'Doctors': 'डॉक्टर', 'Health checks': 'हेल्थ चेकअप',
   'International': 'अंतरराष्ट्रीय', 'Reports': 'रिपोर्ट', 'Emergency': 'इमरजेंसी', 'Live status': 'लाइव स्थिति',

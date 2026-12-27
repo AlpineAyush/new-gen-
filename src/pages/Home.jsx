@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import HeroSlides from '../components/HeroSlides.jsx';
+import QuickBook from '../components/QuickBook.jsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { SERVICES, DEPARTMENTS, DOCTORS, STATS, EMERGENCY, PACKAGES, PHOTOS, img, deptName } from '../data/site.js';
 import { Arrow, Btn, Reveal, SplitHeading, Counter, Portrait, Photo } from '../components/ui.jsx';
@@ -79,7 +80,7 @@ export default function Home() {
           </div>
           <div className="hero2__visual">
             <HeroSlides />
-            <div className="float float--a"><span className="float__dot" aria-hidden="true" />Next OPD slot <b>10:20 today</b></div>
+            <QuickBook nextSlot="10:20 today" />
             <div className="float float--b"><b>120+</b> specialists · 8 departments</div>
             <a href={`tel:${EMERGENCY[0].phone}`} className="float float--c">24×7 emergency <b className="num">{EMERGENCY[0].phone}</b></a>
           </div>
