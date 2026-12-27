@@ -24,6 +24,8 @@ export const HOSPITAL = {
   phone: '0135 000 0000',
   whatsapp: '919767438011',      // emergency desk
   helpWhatsapp: '919762720067',  // help desk: the floating WhatsApp button on every page
+  instagram: 'https://www.instagram.com/aure_peak',
+  instagramHandle: '@aure_peak',
   email: 'care@alpinehospital.in',
   mapQuery: 'GMS Road, Dehradun, Uttarakhand',
 };

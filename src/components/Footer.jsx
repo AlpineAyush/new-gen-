@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { HOSPITAL, EMERGENCY, SERVICES, DEPARTMENTS } from '../data/site.js';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { InstagramIcon } from '@hugeicons/core-free-icons';
 import { Ridge } from './ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 
@@ -20,6 +22,10 @@ export default function Footer() {
             <p>{HOSPITAL.address}</p>
             <p className="muted">OPD Mon–Sat, 8:00 AM – 8:00 PM</p>
             <Link to="/contact" className="link-u">Directions & map →</Link>
+            <a className="footer__ig" href={HOSPITAL.instagram} target="_blank" rel="noopener noreferrer" aria-label={`Follow us on Instagram, ${HOSPITAL.instagramHandle}`}>
+              <span className="footer__ig-icon" aria-hidden="true"><HugeiconsIcon icon={InstagramIcon} size={22} strokeWidth={1.8} /></span>
+              <span><b>Follow us on Instagram</b><span className="footer__ig-h">{HOSPITAL.instagramHandle}</span></span>
+            </a>
           </div>
           <div>
             <h4 className="label">Emergency, 24×7</h4>
