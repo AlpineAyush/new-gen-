@@ -695,7 +695,7 @@ html[lang="hi"] .split-line { padding: .14em 0 .12em; margin: -.14em 0 -.12em; }
 @media (prefers-reduced-motion: reduce) { .hero-slides img { transition: none; transform: none; } }
 
 /* Home hero: quick booking card (design B) */
-.qbook { position: absolute; left: -48px; bottom: 44px; z-index: 3; width: 300px; display: flex; flex-direction: column; gap: 12px;
+.qbook { position: absolute; left: -48px; bottom: -32px; z-index: 3; width: 300px; display: flex; flex-direction: column; gap: 12px;
   padding: 18px; background: #fff; border-radius: 22px; box-shadow: 0 30px 60px -24px rgba(15,61,56,.5), 0 0 0 1px rgba(15,61,56,.06);
   animation: floatIn .9s var(--ease) .5s both; }
 .qbook__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -720,7 +720,8 @@ html[lang="hi"] .split-line { padding: .14em 0 .12em; margin: -.14em 0 -.12em; }
 .qbook__go svg { transition: transform .3s var(--ease); }
 .qbook__go:hover svg { transform: translateX(3px); }
 
-@media (max-width: 1180px) { .qbook { left: -24px; width: 280px; } }
+@media (min-width: 1500px) { .qbook { left: -150px; } } /* wide screens have room beside the photo */
+@media (max-width: 1180px) { .qbook { left: -24px; bottom: -24px; width: 280px; } }
 @media (max-width: 960px) {
   /* stack under the photo, overlapping its bottom edge */
   .qbook { position: relative; left: auto; bottom: auto; width: auto; margin: -64px 14px 0; }
