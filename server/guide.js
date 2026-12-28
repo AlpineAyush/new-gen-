@@ -36,7 +36,7 @@ const DEPT_SLUGS = DEPARTMENTS.map((d) => d.slug);
 const RED_FLAGS = [
   { kind: 'heart', words: ['chest pain', 'chest pressure', 'chest tightness', 'heart attack', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chhati mein dard', 'chati me dard', 'छाती में दर्द', 'सीने में दर्द', 'दिल का दौरा'] },
   { kind: 'breath', words: ["can't breathe", 'cannot breathe', 'cant breathe', 'not able to breathe', 'unable to breathe', 'choking', 'saans nahi', 'saas nahi', 'sans nahi aa', 'सांस नहीं', 'साँस नहीं', 'दम घुट'] },
-  { kind: 'stroke', words: ['stroke', 'face drooping', 'face droop', 'slurred speech', 'one side weak', 'paralysis', 'lakwa', 'laqwa', 'लकवा', 'चेहरा टेढ़ा', 'बोलने में दिक्कत'] },
+  { kind: 'stroke', words: ['stroke', 'face drooping', 'face droop', 'drooping', 'slurred speech', 'slurred', 'one side weak', 'paralysis', 'lakwa', 'laqwa', 'लकवा', 'चेहरा टेढ़ा', 'बोलने में दिक्कत'] },
   { kind: 'conscious', words: ['unconscious', 'fainted', 'not waking', "won't wake", 'not responding', 'behosh', 'बेहोश', 'होश नहीं'] },
   { kind: 'seizure', words: ['seizure', 'convulsion', 'fits', 'mirgi', 'daura pad', 'दौरा पड़', 'मिर्गी'] },
   { kind: 'bleeding', words: ['heavy bleeding', "bleeding won't stop", 'bleeding not stopping', 'vomiting blood', 'blood vomit', 'khoon ki ulti', 'bahut khoon', 'खून की उल्टी', 'बहुत खून'] },

@@ -11,7 +11,8 @@
     "start": "node server/index.js",
     "create-admin": "node server/create-admin.mjs",
     "test": "node --test --test-concurrency=1 tests/",
-    "test:load": "node tests/load.mjs"
+    "test:load": "node tests/load.mjs",
+    "eval": "node server/eval/run.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.5.1",
