@@ -91,4 +91,8 @@ export const db = {
   insert: async (table, row) => (await call('POST', table, { body: row, prefer: 'return=representation' }))[0],
   update: (table, filters, patch) => call('PATCH', `${table}?${qs(filters)}`, { body: patch, prefer: 'return=representation' }),
   remove: (table, filters) => call('DELETE', `${table}?${qs(filters)}`, { prefer: 'return=minimal' }),
+  /** Insert or update rows, matching on the onConflict column(s). */
+  upsert: (table, rows, onConflict) => call('POST', `${table}${onConflict ? `?on_conflict=${onConflict}` : ''}`, { body: rows, prefer: 'resolution=merge-duplicates,return=representation' }),
+  /** Call a Postgres function (PostgREST RPC), e.g. db.rpc('match_knowledge', { query_embedding, match_count }). */
+  rpc: (fn, args) => call('POST', `rpc/${fn}`, { body: args ?? {} }),
 };
