@@ -11,10 +11,8 @@ export function Logo() {
   return (
     <Link to="/" className="logo" aria-label="Alpine Hospital — home">
       <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="currentColor" />
-        <path d="M5 23 L12.5 11 L17 18 L20 13.5 L27 23 Z" fill="var(--paper)" />
-        <rect x="14.5" y="4" width="3" height="9" fill="var(--signal)" />
-        <rect x="11.5" y="7" width="9" height="3" fill="var(--signal)" />
+        <path d="M16 25 C5 17 3 9.5 8 6 C11.5 3.5 14.5 6 16 9 C17.5 6 20.5 3.5 24 6 C29 9.5 27 17 16 25 Z" fill="#f2766a" />
+        <path d="M4 21 C6 27 10.5 30 16 30 C21.5 30 26 27 28 21 C25.5 24 21 25.5 16 25.5 C11 25.5 6.5 24 4 21 Z" fill="#8a2f4a" />
       </svg>
       <span className="logo__word">Alpine<em>Hospital</em></span>
     </Link>

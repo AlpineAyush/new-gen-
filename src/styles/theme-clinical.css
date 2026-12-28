@@ -791,3 +791,18 @@ html[lang="hi"] .split-line { padding: .14em 0 .12em; margin: -.14em 0 -.12em; }
 .sc__checked svg { color: #0d6b5c; flex: none; }
 .sc__checked b { font-weight: 600; }
 .sc__checked span { color: var(--ink-3, #6b7772); }
+
+/* intro reveal (logo 2) — plays once per visit on open */
+.intro-lock { overflow: hidden; }
+.intro { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #0f3d38; animation: introIn .45s ease both; }
+.intro--out { animation: introOut .5s ease forwards; }
+@keyframes introIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes introOut { to { opacity: 0; visibility: hidden; } }
+.intro__mark { animation: introMark 1.2s cubic-bezier(.2, .8, .2, 1) both; will-change: transform; }
+@keyframes introMark { 0% { opacity: 0; transform: scale(.55); } 50% { opacity: 1; transform: scale(1); } 64% { transform: scale(1.11); } 78% { transform: scale(.99); } 100% { transform: scale(1); } }
+.intro__word { color: #fff; font-size: 30px; font-weight: 600; letter-spacing: -.01em; opacity: 0; animation: introWord .6s ease .85s both; }
+.intro__word em { font-style: normal; font-weight: 400; color: #7fd3c4; }
+@keyframes introWord { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+.intro__skip { position: absolute; bottom: 30px; right: 26px; background: rgba(255, 255, 255, .14); color: #fff; border: 0; border-radius: 999px; padding: 9px 20px; font: inherit; font-size: 14px; cursor: pointer; }
+.intro__skip:hover { background: rgba(255, 255, 255, .24); }
+@media (prefers-reduced-motion: reduce) { .intro { display: none; } }
