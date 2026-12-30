@@ -394,7 +394,7 @@ const routes = {
 // "POST /appointments/:code/cancel" → matcher
 const allRoutes = { ...routes, ...publicRoutes, ...staffRoutes, ...captchaRoutes, ...guideRoutes, ...reportRoutes({ startOtp, checkOtp, requirePatient }) };
 // routes whose body is a raw file (bytes), not JSON, with their size limit
-const RAW_ROUTES = { 'PUT /staff/reports/:code/file': 10 * 1024 * 1024 + 1, 'PUT /staff/doctors/:id/photo': 3 * 1024 * 1024 + 1 };
+const RAW_ROUTES = { 'PUT /staff/reports/:code/file': 10 * 1024 * 1024 + 1, 'PUT /staff/doctors/:id/photo': 3 * 1024 * 1024 + 1, 'POST /guide/report': 8 * 1024 * 1024 + 1 };
 const table = Object.entries(allRoutes).map(([key, fn]) => {
   const [method, pattern] = key.split(' ');
   const names = [];

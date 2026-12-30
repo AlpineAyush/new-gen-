@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHero, Field, Btn, Captcha, OtpInput, Steps, Consent, CONSENT_ERR } from '../components/ui.jsx';
 import { useCountdown } from '../lib/hooks.js';
 import { DEMO, request, downloadPdf } from '../lib/authApi.js';
@@ -83,6 +84,11 @@ export default function Reports() {
         lede="Enter the details you registered with. We'll send a one-time code to that number — reports are only shown after it's verified." />
       <section className="section--tight">
         <div className="wrap narrow-l">
+          <Link to="/understand-report" className="rh-promo">
+            <svg className="rh-promo__ic" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" strokeWidth="1.6" /><path d="M14 3v5h5M9 13h6M9 17h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            <span className="rh-promo__tx"><b>Understand a report with AI</b><span>Upload a blood test, scan or doctor&apos;s note for a plain-language explanation and the right specialist.</span></span>
+            <span className="rh-promo__arr" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+          </Link>
           <Steps steps={['Patient details', 'Verify OTP', 'Download']} current={step} />
 
           {step === 0 && (

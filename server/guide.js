@@ -145,7 +145,7 @@ async function gemini(path, init = {}) {
     res = await fetch(`${GEMINI}/${path}`, {
       ...init,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key(), ...(init.headers ?? {}) }, // key in a header, never in the URL
-      signal: AbortSignal.timeout(15000), // per model; the next model is tried after this
+      signal: AbortSignal.timeout(init.timeoutMs ?? 15000), // per model; the next model is tried after this
     });
   } catch { throw new GeminiError(0, 'unreachable'); }
   const data = await res.json().catch(() => ({}));
@@ -351,6 +351,103 @@ function tidy(out) {
   };
 }
 
+/* ---------------- report helper: explain an uploaded report (multimodal) ---------------- */
+// Safety: explains a report and routes to the right specialist. It never diagnoses, never names a
+// medicine or treatment, flags emergencies, and nothing is stored or logged (the file is read once).
+const reportLimit = limiter(6, 10, 'That is a lot of uploads. Please wait a little, or bring the report to the hospital.');
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+function detectFile(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8) return { ext: 'jpg', mime: 'image/jpeg' };
+  if (buf.subarray(0, 8).equals(PNG_SIG)) return { ext: 'png', mime: 'image/png' };
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
+  if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return { ext: 'pdf', mime: 'application/pdf' };
+  return null;
+}
+
+const SYSTEM_REPORT = `You are the report helper on the website of Alpine Hospital, a multi-speciality hospital in Dehradun, India. A patient has uploaded a photo or PDF of a medical report — for example a blood test, a scan or X-ray report, a biopsy report, or a doctor's note. Help them UNDERSTAND it in simple words and know which specialist to see. You are not a doctor and you do not diagnose or treat.
+
+How to talk:
+- Warm, calm and plain. No jargon; if a medical word is unavoidable, explain it in a few words. A report can be frightening, so be gentle and reassuring.
+- Answer in the patient's language: if their note is in Hindi (Devanagari or Latin letters), answer in simple Hindi in Devanagari and set language "hi"; otherwise English.
+
+What to do:
+- Say briefly what kind of report it is (reportType), e.g. "Blood test (CBC)" or "Ultrasound report".
+- Pick out the notable results as short findings. For each: a label (the test or term), a one-line plain-language meaning, and a flag — "normal", "high", "low", "abnormal" (clearly outside the usual range) or "unclear" (you cannot read it well). Report only what you can actually read in the file.
+- Suggest which department(s) at this hospital should review it (departments) and how urgent it is (urgency).
+- Give up to three safe next steps (nextSteps), such as booking a visit with that department and bringing the original report.
+
+Rules that never change:
+- Never say the patient "has" a disease. Never give a diagnosis, a stage, a prognosis, a chance of recovery or survival, or a cause. Describe results only as "within the usual range" or "outside the usual range", as general information.
+- Never name or suggest any medicine, dose, treatment, therapy or procedure, even if asked.
+- Never name doctors, prices or appointment times; the website shows those.
+- If a result is critically abnormal, or the report mentions an acute, severe or emergency condition, set urgency "emergency" and tell them to call ${EMERGENCY[0].phone} or go to the nearest emergency now.
+- Only use department slugs from the list below. If you are unsure, use internal-medicine.
+- If the file is not a readable medical report (blurred, unrelated, or not a report), set readable false and kindly ask for a clearer photo or a PDF.
+- Always remind them that only a doctor who examines them can interpret the report fully, and encourage them to book a visit.
+
+${knowledge}`;
+
+const REPORT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    reply: { type: 'STRING', description: 'A warm, plain 2-4 sentence summary for the patient.' },
+    language: { type: 'STRING', enum: ['en', 'hi'] },
+    reportType: { type: 'STRING', description: 'The kind of report, in a few words.' },
+    readable: { type: 'BOOLEAN', description: 'false if you could not read a medical report in the file.' },
+    findings: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      label: { type: 'STRING' }, detail: { type: 'STRING' }, flag: { type: 'STRING', enum: ['normal', 'high', 'low', 'abnormal', 'unclear'] },
+    }, required: ['label', 'detail', 'flag'] }, description: 'Up to 6 notable results.' },
+    urgency: { type: 'STRING', enum: ['emergency', 'today', 'soon', 'routine', 'unknown'] },
+    departments: { type: 'ARRAY', items: { type: 'STRING', enum: DEPT_SLUGS } },
+    nextSteps: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Up to 3 safe next steps.' },
+  },
+  required: ['reply', 'language', 'reportType', 'readable', 'findings', 'urgency', 'departments', 'nextSteps'],
+};
+
+async function askGeminiReport(buf, mime, note) {
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM_REPORT }] },
+    contents: [{ role: 'user', parts: [
+      { inlineData: { mimeType: mime, data: buf.toString('base64') } },
+      { text: note ? `The patient added this note: "${note}". Please explain the report.` : 'Please explain this report.' },
+    ] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: REPORT_SCHEMA, maxOutputTokens: 4000 },
+  });
+  let data, lastErr;
+  for (const m of MODELS) {
+    try { data = await gemini(`models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', body, timeoutMs: 28000 }); break; }
+    catch (e) { lastErr = e; if (!(e instanceof GeminiError) || !TRY_NEXT.has(e.status)) throw e; console.error(`[report] ${m} unavailable (${e.status || 'timeout'}), trying the next model`); }
+  }
+  if (!data) throw lastErr;
+  const cand = data.candidates?.[0];
+  const text = cand?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? '').join('') ?? '';
+  if (data.promptFeedback?.blockReason || !text || (cand.finishReason && cand.finishReason !== 'STOP')) { console.error('[report] unusable answer:', data.promptFeedback?.blockReason || cand?.finishReason || 'empty'); return null; }
+  try { return JSON.parse(text); } catch { console.error('[report] answer was not JSON'); return null; }
+}
+
+function tidyReport(out) {
+  const FLAGS = ['normal', 'high', 'low', 'abnormal', 'unclear'];
+  const list = (a, n) => (Array.isArray(a) ? a.map((x) => String(x).trim()).filter(Boolean).slice(0, n) : []);
+  const findings = Array.isArray(out.findings) ? out.findings.slice(0, 6).filter((f) => f && f.label)
+    .map((f) => ({ label: String(f.label).trim().slice(0, 90), detail: String(f.detail ?? '').trim().slice(0, 220), flag: FLAGS.includes(f.flag) ? f.flag : 'unclear' })) : [];
+  return {
+    reply: String(out.reply || '').trim().slice(0, 1500),
+    language: out.language === 'hi' ? 'hi' : 'en',
+    reportType: String(out.reportType || '').trim().slice(0, 80),
+    readable: out.readable !== false,
+    findings,
+    urgency: ['emergency', 'today', 'soon', 'routine'].includes(out.urgency) ? out.urgency : 'unknown',
+    departments: [...new Set(list(out.departments, 2).filter((d) => DEPT_SLUGS.includes(d)))],
+    nextSteps: list(out.nextSteps, 3).map((s) => s.slice(0, 160)),
+  };
+}
+
+function emergencyReport(kind, hindi) {
+  const base = emergencyAnswer(kind, hindi);
+  return { reply: base.reply, language: hindi ? 'hi' : 'en', reportType: '', readable: true, findings: [], urgency: 'emergency', departments: [], nextSteps: [], helpline: base.helpline };
+}
+
 export const guideRoutes = {
   'GET /guide/status': async () => ({ ready: guideReady(), maxTurns: MAX_TURNS, maxChars: MAX_CHARS }),
 
@@ -392,5 +489,42 @@ export const guideRoutes = {
     if (answer.urgency === 'emergency') answer.departments = [];
     const booking = answer.urgency === 'emergency' ? null : bookingFor(answer);
     return { answer, tools: result.tools, booking, source: result.tools.length ? 'agent' : 'ai' };
+  },
+
+  // Body is the raw report file (see RAW_ROUTES in index.js). Extras come as query params.
+  'POST /guide/report': async (buf, _t, q, _p, ctx) => {
+    if (q.get('consent') !== '1') throw new ApiError(422, 'consent', 'Please agree to the notice before you upload.');
+    if (!Buffer.isBuffer(buf) || !buf.length) throw new ApiError(422, 'no_file', 'Choose a report photo or PDF to upload.');
+    const ft = detectFile(buf);
+    if (!ft) throw new ApiError(422, 'bad_file', 'Please upload a clear photo (JPG, PNG or WebP) or a PDF of your report.');
+    const note = (q.get('note') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const hindi = q.get('lang') === 'hi' || isHindi(note);
+
+    // typed red-flag words in the note get the instant emergency answer, before any AI
+    const flag = note && redFlag(note);
+    if (flag) return { answer: emergencyReport(flag, hindi), source: 'rules' };
+
+    if (!guideReady()) throw new ApiError(503, 'guide_off', 'The report helper is not switched on yet. Please bring your report to the hospital.');
+    reportLimit(ctx.ip);
+    countCall();
+
+    let out;
+    try {
+      out = await askGeminiReport(buf, ft.mime, note);
+    } catch (e) {
+      if (!(e instanceof GeminiError)) throw e;
+      console.error('[report] Gemini error', e.status, e.message); // never the report content
+      if (e.status === 429) throw new ApiError(503, 'guide_busy', 'The report helper is busy right now. Please try again in a minute.');
+      if ([400, 401, 403].includes(e.status) && /API_KEY|PERMISSION|UNAUTHENTICATED|key/i.test(e.message)) throw new ApiError(503, 'guide_off', 'The report helper is not available right now.');
+      if (e.status === 0) throw new ApiError(502, 'guide_error', 'Could not reach the report helper. Please try again.');
+      throw new ApiError(502, 'guide_error', 'The report helper could not answer just now. Please try again.');
+    }
+
+    if (!out) {
+      return { answer: { reply: hindi ? 'माफ़ कीजिए, मैं इस फ़ाइल को पढ़ नहीं पाया। कृपया रिपोर्ट की साफ़ फ़ोटो या PDF अपलोड करें।' : "Sorry, I couldn't read this. Please upload a clearer photo or a PDF of the report.", language: hindi ? 'hi' : 'en', reportType: '', readable: false, findings: [], urgency: 'unknown', departments: [], nextSteps: [] }, source: 'fallback' };
+    }
+    const answer = tidyReport(out);
+    if (answer.urgency === 'emergency') answer.departments = [];
+    return { answer, source: 'ai' };
   },
 };

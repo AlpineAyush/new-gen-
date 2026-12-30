@@ -34,6 +34,7 @@ const pages = {
   Portal: () => import('./pages/Portal.jsx'),
   Legal: () => import('./pages/Legal.jsx'),
   WhichDoctor: () => import('./pages/WhichDoctor.jsx'),
+  ReportHelp: () => import('./pages/ReportHelp.jsx'),
 };
 const Services = lazy(pages.Services);
 const ServiceDetail = lazy(pages.ServiceDetail);
@@ -52,6 +53,7 @@ const Login = lazy(pages.Login);
 const Portal = lazy(pages.Portal);
 const Legal = lazy(pages.Legal);
 const WhichDoctor = lazy(pages.WhichDoctor);
+const ReportHelp = lazy(pages.ReportHelp);
 // After the first page is up and the browser is idle, fetch the most-used pages in the background.
 if (typeof window !== 'undefined') {
   const warm = () => ['Doctors', 'Appointment', 'WhichDoctor', 'Services', 'Reports'].forEach((n) => pages[n]().catch(() => {}));
@@ -114,6 +116,7 @@ export default function App() {
           <Route path="/doctors/:id" element={<DoctorProfile />} />
           <Route path="/appointment" element={<Appointment />} />
           <Route path="/reports" element={<Reports />} />
+          <Route path="/understand-report" element={<ReportHelp />} />
           <Route path="/emergency" element={<Emergency />} />
           <Route path="/international" element={<International />} />
           <Route path="/health-checkups" element={<Packages />} />

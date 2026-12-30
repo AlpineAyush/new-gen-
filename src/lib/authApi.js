@@ -35,6 +35,25 @@ function decodeJwt(t) {
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
+/** Send a medical report (image or PDF) to the AI report helper. The file is read once and not stored. */
+export async function uploadReport(file, { lang = 'en', note = '' } = {}) {
+  if (DEMO) throw new ApiError(503, 'The report helper is only on the live site.');
+  const qs = new URLSearchParams({ consent: '1', lang });
+  if (note) qs.set('note', note);
+  let res;
+  try {
+    res = await fetch(`${API}/guide/report?${qs.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+  } catch { throw new ApiError(0, 'Could not reach the server. Please check your connection and try again.'); }
+  const text = await res.text();
+  let data = {}; try { data = JSON.parse(text); } catch { /* non-JSON error */ }
+  if (!res.ok) throw new ApiError(res.status, data.message || 'Could not read the report. Please try again.');
+  return data;
+}
+
 /** Downloads a PDF the server sends (token in the header, never in the address) and saves it. */
 export async function downloadPdf(path, token, fallbackName = 'report.pdf') {
   let res;
