@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
-/* A short logo reveal shown once per visit when the site opens: the Alpine Hospital mark
-   (caring hands + heart) scales in with a single heartbeat, the wordmark fades up, then the
-   whole overlay fades away to reveal the site. Skipped entirely for repeat visits in the same
-   session and for anyone who prefers reduced motion. No video, no network cost. */
+/* A short logo reveal shown once per visit when the site opens, in a "focus frame" style:
+   four corner brackets snap into place around the Alpine Hospital mark (caring hands + heart),
+   the mark pops in, and the wordmark reveals — then the overlay fades to the site. Skipped for
+   repeat visits in the same session and for anyone who prefers reduced motion. No video. */
 
 const SEEN = 'alpine.intro.v1';
 
@@ -35,9 +35,17 @@ export default function IntroReveal() {
 
   return (
     <div className={`intro${closing ? ' intro--out' : ''}`} role="dialog" aria-label="Alpine Hospital">
-      <svg className="intro__mark" viewBox="0 0 32 32" width="108" height="108" aria-hidden="true">
-        <path d="M16 25 C5 17 3 9.5 8 6 C11.5 3.5 14.5 6 16 9 C17.5 6 20.5 3.5 24 6 C29 9.5 27 17 16 25 Z" fill="#f2766a" />
-        <path d="M4 21 C6 27 10.5 30 16 30 C21.5 30 26 27 28 21 C25.5 24 21 25.5 16 25.5 C11 25.5 6.5 24 4 21 Z" fill="#8a2f4a" />
+      <svg className="intro__logo" viewBox="0 0 120 120" aria-hidden="true">
+        <path className="intro__br intro__br--tl" d="M26 44 L26 26 L44 26" />
+        <path className="intro__br intro__br--tr" d="M76 26 L94 26 L94 44" />
+        <path className="intro__br intro__br--bl" d="M26 76 L26 94 L44 94" />
+        <path className="intro__br intro__br--br" d="M76 94 L94 94 L94 76" />
+        <g transform="translate(32 30) scale(1.75)">
+          <g className="intro__heart">
+            <path d="M16 25 C5 17 3 9.5 8 6 C11.5 3.5 14.5 6 16 9 C17.5 6 20.5 3.5 24 6 C29 9.5 27 17 16 25 Z" fill="#f2766a" />
+            <path d="M4 21 C6 27 10.5 30 16 30 C21.5 30 26 27 28 21 C25.5 24 21 25.5 16 25.5 C11 25.5 6.5 24 4 21 Z" fill="#8a2f4a" />
+          </g>
+        </g>
       </svg>
       <div className="intro__word">Alpine <em>Hospital</em></div>
       <button type="button" className="intro__skip" onClick={() => setClosing(true)}>Skip</button>
